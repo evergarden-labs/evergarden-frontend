@@ -4,15 +4,17 @@
 //
 //  요청 하나의 정의. "어디로, 무엇을 보내고, 무엇을 받는가"만 담고, 실제로 보내는 건 APIClient가 합니다.
 //
-//  사용 예 (도메인별 파일에서 이렇게 정의해 두고 씁니다):
-//    extension APIRequest {
-//        static func trips(page: Int) -> APIRequest<[TripSummary], PageMeta> {
-//            .get("/trips", query: .page(page))
-//        }
-//        static func deleteTrip(id: Int64) -> APIRequest<EmptyData?, EmptyMeta> {
-//            .delete("/trips/\(id)")
-//        }
+//  사용 예 (도메인별 파일에서 응답 모양별로 묶어 정의해 두고 씁니다):
+//    extension APIRequest where Payload == [TripSummary], Meta == PageMeta {
+//        static func trips(page: Int) -> Self { .get("/trips", query: .page(page)) }
 //    }
+//    extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta {
+//        static func deleteTrip(id: Int64) -> Self { .delete("/trips/\(id)") }
+//    }
+//
+//    // 부르는 쪽
+//    let page = try await APIClient.shared.page(.trips(page: 1))
+//    try await APIClient.shared.execute(.deleteTrip(id: 12))
 //
 import Foundation
 

@@ -11,28 +11,37 @@
 //    let feed = try await APIClient.shared.cursorPage(.feed(cursor: nil)) // 커서 방식 목록
 //    try await APIClient.shared.execute(.deleteTrip(id: 12))             // 본문 없는 응답
 //
-//  토큰(Authorization 헤더)은 `AccessTokenProvider`가 넣어 줍니다.
-//  401 TOKEN_EXPIRED일 때 재발급 후 다시 보내는 처리는 토큰 관리 단계에서 붙입니다.
+//  인증 (AUTH-05, 디자인 '공통 오류' 인증 오류):
+//  - `requiresAuth` 요청에는 `RequestAuthenticator`가 준 액세스 토큰을 붙입니다.
+//  - 401 TOKEN_EXPIRED → 화면 없이 조용히 재발급하고 원래 요청을 한 번 더 보냅니다.
+//  - 그 밖의 401(재발급도 실패, TOKEN_INVALID 등) → 세션 만료로 알리고 오류를 그대로 던집니다.
 //
 import Foundation
 
-/// 요청에 붙일 액세스 토큰을 알려주는 쪽 (토큰 관리 단계에서 구현)
-nonisolated protocol AccessTokenProvider: Sendable {
+/// 요청에 토큰을 붙이고, 만료되면 재발급하는 쪽 (구현: AuthSession)
+nonisolated protocol RequestAuthenticator: Sendable {
+    /// 지금 가진 액세스 토큰. 로그인 전이면 nil
     func accessToken() async -> String?
+    /// `rejected` 토큰이 만료됐다고 거절당함 → 새 액세스 토큰을 받아 돌려줍니다.
+    /// 여러 요청이 동시에 불러도 재발급은 한 번만 나가야 합니다.
+    func refreshAccessToken(rejected: String?) async throws -> String
+    /// 다시 로그인해야 하는 상태가 됨
+    func sessionDidExpire() async
 }
 
 nonisolated final class APIClient: Sendable {
-    static let shared = APIClient()
+    /// 앱 전체에서 쓰는 클라이언트 (토큰 자동 첨부·재발급 포함)
+    static let shared = APIClient(authenticator: AuthSession.shared)
 
     let config: APIConfig
     private let session: URLSession
-    private let tokenProvider: (any AccessTokenProvider)?
+    private let authenticator: (any RequestAuthenticator)?
 
     init(config: APIConfig = .current,
          session: URLSession? = nil,
-         tokenProvider: (any AccessTokenProvider)? = nil) {
+         authenticator: (any RequestAuthenticator)? = nil) {
         self.config = config
-        self.tokenProvider = tokenProvider
+        self.authenticator = authenticator
         if let session {
             self.session = session
         } else {
@@ -47,9 +56,36 @@ nonisolated final class APIClient: Sendable {
 
     /// 봉투 전체(`data` + `meta`)를 돌려줍니다.
     func send<Payload, Meta>(_ request: APIRequest<Payload, Meta>) async throws -> APIEnvelope<Payload, Meta> {
-        let urlRequest = try await makeURLRequest(request)
-        let (body, response) = try await perform(urlRequest)
-        return try decode(APIEnvelope<Payload, Meta>.self, from: body, response: response)
+        var urlRequest = try makeURLRequest(request)
+
+        guard request.requiresAuth, let authenticator else {
+            return try await sendOnce(urlRequest, as: APIEnvelope<Payload, Meta>.self)
+        }
+
+        let usedToken = await authenticator.accessToken()
+        urlRequest.setBearer(usedToken)
+
+        do {
+            return try await sendOnce(urlRequest, as: APIEnvelope<Payload, Meta>.self)
+        } catch let error as APIError {
+            guard case .server(401, let serverError) = error else { throw error }
+
+            // 만료가 아닌 401은 재발급해도 소용없음 → 다시 로그인
+            guard serverError.code == .tokenExpired else {
+                await authenticator.sessionDidExpire()
+                throw error
+            }
+
+            // 조용히 재발급하고 한 번만 다시 보냄. 재발급 실패 시 AuthSession이 세션 만료를 알림
+            let newToken = try await authenticator.refreshAccessToken(rejected: usedToken)
+            urlRequest.setBearer(newToken)
+            do {
+                return try await sendOnce(urlRequest, as: APIEnvelope<Payload, Meta>.self)
+            } catch let retryError as APIError {
+                if case .server(401, _) = retryError { await authenticator.sessionDidExpire() }
+                throw retryError
+            }
+        }
     }
 
     /// `data`만 돌려줍니다.
@@ -78,7 +114,7 @@ nonisolated final class APIClient: Sendable {
 
     // MARK: - 내부
 
-    private func makeURLRequest<Payload, Meta>(_ request: APIRequest<Payload, Meta>) async throws -> URLRequest {
+    private func makeURLRequest<Payload, Meta>(_ request: APIRequest<Payload, Meta>) throws -> URLRequest {
         var components = URLComponents(url: config.baseURL.appending(path: request.path), resolvingAgainstBaseURL: false)
         if !request.query.isEmpty {
             components?.queryItems = request.query
@@ -102,11 +138,12 @@ nonisolated final class APIClient: Sendable {
             }
             urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-
-        if request.requiresAuth, let token = await tokenProvider?.accessToken() {
-            urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
         return urlRequest
+    }
+
+    private func sendOnce<T: Decodable>(_ urlRequest: URLRequest, as type: T.Type) async throws -> T {
+        let (body, response) = try await perform(urlRequest)
+        return try decode(T.self, from: body, response: response)
     }
 
     /// 실제 전송. 서버에 닿지 못한 경우를 APIError로 바꿉니다.
@@ -155,5 +192,11 @@ nonisolated final class APIClient: Sendable {
             #endif
             throw APIError.decoding(String(describing: error))
         }
+    }
+}
+
+private nonisolated extension URLRequest {
+    mutating func setBearer(_ token: String?) {
+        setValue(token.map { "Bearer \($0)" }, forHTTPHeaderField: "Authorization")
     }
 }
