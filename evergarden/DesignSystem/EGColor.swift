@@ -16,6 +16,8 @@ extension Color {
         static let surface = Color(hex: "#FFFAF2")
         /// 입력칸 바탕
         static let surfaceInput = Color(hex: "#FFFFFF")
+        /// 지도 화면 하늘색 바탕
+        static let mapSky = Color(hex: "#8FC4EC")
         /// 한 단계 가라앉은 바탕 (프로필 원, 토스트·배너 묶음 바탕)
         static let surfaceMuted = Color(hex: "#F1E8DB")
         /// 지난 항목 카드, 액션 시트 항목

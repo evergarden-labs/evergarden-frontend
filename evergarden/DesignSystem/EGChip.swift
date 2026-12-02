@@ -5,7 +5,9 @@
 //  태그와 칩 (디자인 규칙: 선택 컨트롤 · 배지에는 그림자를 쓰지 않음)
 //
 //  - EGTag:  누를 수 없는 작은 꼬리표. 지역 이름, D-day, '처음 오셨네요' 같은 상태 표시
-//  - EGChip: 누를 수 있는 칩. 고른 것(초록 채움 + ✕)과 추천(점선)을 구분
+//  - EGChip: 누를 수 있는 칩
+//      selected / suggestion: 여행지 고르기 (고른 것은 연초록 + ✕, 추천은 점선)
+//      filterOn / filterOff:  목록 필터 (켜짐은 진한 초록 채움)
 //
 import SwiftUI
 
@@ -79,8 +81,10 @@ struct EGChip: View {
         case selected
         /// 아직 고르지 않은 추천 항목. 크림 바탕 + 점선 테두리
         case suggestion
-        /// 필터처럼 켜고 끄는 항목의 꺼진 상태. 크림 바탕 + 흐린 실선 테두리
-        case unselected
+        /// 필터 켜짐 (아카이브 테마 필터, 커뮤니티 지역 필터). 초록 채움 + 진한 갈색 테두리
+        case filterOn
+        /// 필터 꺼짐. 크림 바탕 + 흐린 실선 테두리
+        case filterOff
     }
 
     let title: String
@@ -88,10 +92,20 @@ struct EGChip: View {
     var action: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
 
-    init(_ title: String, style: Style = .selected, action: (() -> Void)? = nil, onRemove: (() -> Void)? = nil) {
+    /// 누를 수 있는 칩. 뒤에 붙이는 `{ ... }`는 칩을 눌렀을 때 동작입니다.
+    /// ✕ 빼기는 `onRemove:`로 따로 넘깁니다.
+    init(_ title: String, style: Style = .selected, onRemove: (() -> Void)? = nil, action: @escaping () -> Void) {
         self.title = title
         self.style = style
         self.action = action
+        self.onRemove = onRemove
+    }
+
+    /// 눌러도 아무 일이 없는 칩 (✕ 빼기만 있거나 표시만 할 때)
+    init(_ title: String, style: Style = .selected, onRemove: (() -> Void)? = nil) {
+        self.title = title
+        self.style = style
+        self.action = nil
         self.onRemove = onRemove
     }
 
@@ -105,7 +119,7 @@ struct EGChip: View {
                     titleText
                 }
             }
-            .accessibilityAddTraits(style == .selected ? .isSelected : [])
+            .accessibilityAddTraits(style == .selected || style == .filterOn ? .isSelected : [])
 
             if let onRemove, style == .selected {
                 Button(action: onRemove) {
@@ -135,7 +149,11 @@ struct EGChip: View {
     }
 
     private var fill: Color {
-        style == .selected ? .EG.greenTint : .EG.surface
+        switch style {
+        case .selected: return .EG.greenTint
+        case .filterOn: return .EG.buttonConfirm
+        case .suggestion, .filterOff: return .EG.surface
+        }
     }
 
     @ViewBuilder
@@ -145,7 +163,9 @@ struct EGChip: View {
             Capsule().strokeBorder(Color.EG.green, lineWidth: 2)
         case .suggestion:
             Capsule().strokeBorder(Color.EG.lineDashed, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-        case .unselected:
+        case .filterOn:
+            Capsule().strokeBorder(Color.EG.outline, lineWidth: 2)
+        case .filterOff:
             Capsule().strokeBorder(Color.EG.lineMuted, lineWidth: 2)
         }
     }
@@ -174,8 +194,9 @@ struct EGChip: View {
             EGChip("강원 강릉시", style: .suggestion, action: {})
         }
         HStack(spacing: 6) {
-            EGChip("전체", style: .selected, action: {})
-            EGChip("인기", style: .unselected, action: {})
+            EGChip("전체", style: .filterOn, action: {})
+            EGChip("부산", style: .filterOff, action: {})
+            EGChip("제주", style: .filterOff, action: {})
         }
     }
     .padding(20)
