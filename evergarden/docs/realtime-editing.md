@@ -108,7 +108,10 @@ destination: /topic/archives/{archiveId}
 | `item.removed` | 항목을 뺐을 때 | `{ "itemId": 34 }` |
 | `layout.replaced` | 레이아웃을 일괄 변경했을 때 | 전체 `ArchiveItem` 배열 |
 | `cover.changed` | 대표 사진을 바꿨을 때 | `{ "itemId": 34 }` |
-| `archive.updated` | 이름·테마·대표 색상을 바꿨을 때 | 바뀐 필드만 |
+| `archive.updated` | 이름·테마·디자인 키를 바꿨을 때(ADR-071) | 바뀐 필드만 |
+| `decoration.added` | 스티커·깃발을 붙였을 때(ADR-072) | 추가된 `ArchiveDecoration` |
+| `decoration.updated` | 스티커 위치·크기·회전·순서를 바꿨을 때 | 바뀐 `ArchiveDecoration` 하나 |
+| `decoration.removed` | 스티커를 뗐을 때 | `{ "decorationId": 12 }` |
 | `collaboration.closed` | 공동 편집이 종료됐을 때 | 없음 |
 | `editor.joined` | 누가 접속했을 때 | 접속한 사람의 `Collaborator` |
 | `editor.left` | 누가 나갔을 때 | `{ "userId": 7 }` |
@@ -136,6 +139,12 @@ destination: /app/archives/{archiveId}/ping
 
 30초마다 보냅니다. 60초 동안 없으면 서버가 나간 것으로 보고 `editor.left`를 발행합니다.
 브라우저나 앱이 죽어 연결이 끊긴 것을 감지하기 위한 것입니다.
+
+앱이 백그라운드로 갔다가 60초를 넘겨 돌아온 경우처럼, WebSocket 연결 자체는 안 끊긴 채로
+60초가 지나버릴 수 있습니다. 이때 다시 보낸 ping은 **재연결(CONNECT+SUBSCRIBE) 없이도
+접속 상태를 복구시키고, 그 사람이 쫓겨나 있던 상태였다면 `editor.joined`를 다시
+발행합니다.** 클라이언트는 같은 사람에 대해 `editor.left` 다음에 또 `editor.joined`가
+올 수 있다는 걸 염두에 두고 처리해야 합니다.
 
 ---
 

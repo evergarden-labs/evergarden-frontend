@@ -1,12 +1,12 @@
 # 오류 코드 표 (초안)
 
-> **상태: 유저 스토리 카탈로그(88행) 확정본 기준** · 최종 수정 2026-09-07
+> **상태: 유저 스토리 카탈로그(106행) 확정본 기준** · 최종 수정 2026-12-02
 >
 > 이 문서는 `evergardenapi.yaml`을 작성하기 위한 **근거 문서**입니다.
 > API 명세는 여기 있는 코드만 사용하며, 여기 없는 코드를 새로 만들지 않습니다.
 > 새 코드가 필요하면 **이 문서를 먼저 고치고** 명세를 갱신합니다.
 >
-> 근거: `docs/user-stories.tsv`(103행) · `docs/erd.md`(테이블 25개) · COMMON-01 ~ COMMON-07
+> 근거: `docs/user-stories.tsv`(106행) · `docs/erd.md`(테이블 26개) · COMMON-01 ~ COMMON-07
 
 ---
 
@@ -76,12 +76,12 @@
 | 코드 | 상황 | 근거 | 비고 |
 |---|---|---|---|
 | `INVALID_REQUEST` | 필수값 누락, 타입 불일치, 길이 초과 등 일반 검증 실패 | COMMON-01 | `details.fields[]` 사용 |
-| `INVALID_DATE_RANGE` | 시작일이 종료일보다 늦음 | PLAN-01, ARCH-01 | |
+| `INVALID_DATE_RANGE` | 시작일이 종료일보다 늦음 | PLAN-01, PLAN-04, ARCH-01 | |
 | `INVALID_SHARE_TARGET` | 게시물에 코스와 아카이브를 모두 지정하지 않음 | COMM-04 | |
 | `REGION_REQUIRED` | 코스 없이 아카이브만 공유하면서 지역을 고르지 않음 | COMM-04 | |
 | `INVALID_UNLOCK_CONDITION` | 타임캡슐 해제 조건이 날짜·위치 중 하나로 정해지지 않음 | TC-01 | |
 | `RESTORE_PERIOD_EXPIRED` | 30일 복구 유예가 지난 계정을 복구하려 함 | AUTH-07 | ADR-054 |
-| `INVALID_MEDIA_FORMAT` | 허용하지 않는 파일 형식 | MEDIA-01 | 사진 JPEG·PNG·HEIC·WEBP / 영상 MP4·MOV |
+| `INVALID_MEDIA_FORMAT` | 허용하지 않는 파일 형식. 프로필 사진에 영상 `mediaId`를 지정해도 같은 코드(ADR-068) | MEDIA-01, ONB-01, MY-02 | 사진 JPEG·PNG·HEIC·WEBP / 영상 MP4·MOV |
 | `MEDIA_TOO_LARGE` | 파일 용량 초과 | MEDIA-01 | 사진 10MB · 영상 200MB(3분) · 1회 20개 |
 | `MEDIA_UPLOAD_INCOMPLETE` | 스토리지에 파일이 올라오지 않은 상태로 업로드 완료를 통보함 | MEDIA-01 | presigned URL 방식(ADR-023) |
 | `LOCATION_MISMATCH` | 보낸 좌표가 인증하려는 지역에 속하지 않음 | MAP-01, MAP-04 | |
@@ -98,7 +98,8 @@
 > 단말이 좌표와 함께 보내는 정확도(iOS `horizontalAccuracy`, Android `getAccuracy()`)를 씁니다.
 > **이 값은 GPS 조작을 막지 못합니다** — 정확도 자체도 단말이 보내는 값이라 함께 조작됩니다.
 > 지하철역처럼 위치가 부정확하게 잡히는 환경을 걸러내는 용도이며,
-> 실질적인 어뷰징 방지는 `REGION_VISIT_COOLDOWN`(일주일)이 담당합니다.
+> 실질적인 어뷰징 방지는 ADR-018(7일 쿨다운)이 담당합니다 — 쿨다운은 오류 코드가
+> 아닙니다(7절 참고).
 
 ---
 
@@ -110,7 +111,7 @@
 | `TOKEN_EXPIRED` | 액세스 토큰 만료 | AUTH-05 | 클라이언트가 재발급을 시도해야 함 |
 | `TOKEN_INVALID` | 서명 불일치, 변조, 형식 오류 | COMMON-02 | 재발급 대상이 아님 |
 | `REFRESH_TOKEN_EXPIRED` | 리프레시 토큰 만료·폐기 | AUTH-05 | 재로그인 필요 |
-| `SOCIAL_AUTH_FAILED` | 소셜 제공자 인증에 실패 | AUTH-01, AUTH-02 | `details.provider` |
+| `SOCIAL_AUTH_FAILED` | 소셜 제공자 인증에 실패 | AUTH-01, AUTH-02 | |
 | `ADMIN_CREDENTIALS_INVALID` | 관리자 아이디·비밀번호 불일치 | ADMIN-01 | 어느 쪽이 틀렸는지 구분하지 않음 |
 
 ---
@@ -120,8 +121,8 @@
 | 코드 | 상황 | 근거 | 비고 |
 |---|---|---|---|
 | `FORBIDDEN` | 분류되지 않은 권한 거부 | COMMON-03 | **예비용.** 명세의 어느 오퍼레이션도 선언하지 않습니다 |
-| `NOT_RESOURCE_OWNER` | 남의 일정·아카이브·게시물·댓글·타임캡슐을 수정하거나 삭제 | COMMON-03 | |
-| `NOT_COLLABORATOR` | 공동 편집자가 아닌 사용자가 편집 시도 | ARCH-12 | |
+| `NOT_RESOURCE_OWNER` | 남의 일정·아카이브·게시물·댓글·타임캡슐·미디어를 수정하거나 삭제(남의 사진을 프로필로 지정하는 것도 포함, ADR-068) | COMMON-03, ONB-01, MY-02 | |
+| `NOT_COLLABORATOR` | 초대받은 적 없거나 이미 나간 사용자가 수락·거절·나가기를 시도 | ARCH-11, ARCH-13, ARCH-18 | |
 | `COLLABORATION_CLOSED` | 종료된 공동 편집 아카이브를 **편집** 시도 | ARCH-14 | 조회는 통과 — ARCH-14 결과 칸에 명문화됨 |
 | `USER_BLOCKED` | 차단된 회원의 요청 | ADMIN-05, ADMIN-10 | `details.reason`, `details.blockedAt` |
 | `USER_WITHDRAWN` | 탈퇴 처리된 계정의 요청 | AUTH-04 | 유예 중이면 `details.restorableUntil` (ADR-054) |
@@ -149,6 +150,7 @@
 | `REGION_NOT_FOUND` | 지역 코드 |
 | `ARCHIVE_NOT_FOUND` | 아카이브 |
 | `ARCHIVE_ITEM_NOT_FOUND` | 아카이브에 배치된 항목 |
+| `ARCHIVE_DECORATION_NOT_FOUND` | 아카이브에 붙인 스티커·깃발 |
 | `MEDIA_NOT_FOUND` | 사진·영상 |
 | `TIME_CAPSULE_NOT_FOUND` | 타임캡슐 |
 | `POST_NOT_FOUND` | 게시물 |
@@ -175,9 +177,10 @@
 | `ALREADY_INVITED` | 이미 초대한 사용자를 다시 초대 | ARCH-10 | |
 | `ALREADY_COLLABORATOR` | 이미 참여 중인 아카이브에 다시 참여 | ARCH-11 | |
 | `TRIP_ARCHIVE_ALREADY_LINKED` | 일정 또는 아카이브에 이미 상대가 연결됨 | ARCH-01, ARCH-17 | `archives.trip_id` 유니크 |
+| `TRIP_DAYS_HAVE_PLACES` | 기간을 줄이면 자리가 없어지는 날에 이미 담긴 장소가 있음 | PLAN-04 | `details.displacedDays: [{ dayNumber, placeCount }]`(ADR-041) |
 | `SOCIAL_ACCOUNT_ALREADY_LINKED` | 이미 가입에 사용된 소셜 계정 | AUTH-01 | |
 | `ONBOARDING_ALREADY_COMPLETED` | 온보딩을 마친 사용자가 다시 초기 설정 | ONB-01, ONB-02 | |
-| `NICKNAME_DUPLICATED` | 이미 쓰이고 있는 닉네임 | ONB-01, MY-02 | `users.nickname` UNIQUE(ADR-025) |
+| `NICKNAME_DUPLICATED` | 이미 쓰이고 있는 닉네임 | ONB-01, MY-02 | `users.nickname` UNIQUE(ADR-025) — `GET /users/nickname-availability`(ADR-069)의 사전 확인은 보장이 아니고, 최종 판정은 이 코드다 |
 | `CAPSULE_NOT_UNLOCKABLE` | 해제 조건이 충족되지 않은 타임캡슐 열기 | TC-05 | `details.unlockType` |
 | `CAPSULE_ALREADY_OPENED` | 이미 연 타임캡슐을 다시 열기 | TC-05 | |
 | `REPORT_ALREADY_REVIEWED` | 이미 유효·반려 판정된 신고를 다시 판정 | ADMIN-09 | |
@@ -237,6 +240,6 @@
 | `LOCATION_ACCURACY_TOO_LOW` | ADR-016 (임계값 100m) |
 | `COLLABORATION_CLOSED` | ADR-017 (종료 후 조회 허용) |
 | `409` 계열 전반 | ADR-006 (중복은 DB 제약으로 차단) |
-| `NICKNAME_DUPLICATED` (미채택) | ADR 문서 D절 — 닉네임 중복 허용 여부 미정 |
+| `NICKNAME_DUPLICATED` | ADR-025 (닉네임 중복 비허용, `users.nickname` UNIQUE) · ADR-069 (사전 확인은 미리보기일 뿐 보장이 아님) |
 
-**총 53개 코드** — 400: 11 · 401: 6 · 403: 7 · 404: 15 · 409: 13 · 500·503: 2
+**총 57개 코드** — 400: 12 · 401: 6 · 403: 7 · 404: 16 · 409: 14 · 500·503: 2

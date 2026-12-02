@@ -1,11 +1,11 @@
 # 결정 기록 (ADR)
 
-> 최종 수정 2026-09-07 · 근거 문서 4종 중 하나
+> 최종 수정 2026-12-02 · 근거 문서 4종 중 하나
 >
 > 이 문서는 **"왜 이렇게 정했는가"**를 남기는 곳입니다.
 > 스키마나 명세만 봐서는 이유를 알 수 없는 결정들을 모았습니다.
 >
-> - 무엇을 만드는가 → `docs/user-stories.tsv` (103행)
+> - 무엇을 만드는가 → `docs/user-stories.tsv` (106행)
 > - 데이터가 어떻게 생겼는가 → `docs/erd.md` (테이블 25개)
 > - 실패하면 뭐라고 답하는가 → `docs/error-codes.md`
 > - **왜 그렇게 정했는가 → 이 문서**
@@ -236,13 +236,17 @@ API는 이를 `deletedShare` 배열로 내려보냅니다.
 
 ---
 
-### ADR-018 · 같은 지역 재인증 쿨다운은 7일
+### ADR-018 · 같은 지역(시/도 기준) 재인증 쿨다운은 7일
 
 **이유** — 같은 지역 재인증으로 식물이 자라므로(GARDEN-02) 상한이 없으면 무한 성장합니다.
-`user_garden_objects.last_grown_at` 기준으로 판정하고,
-다음 인증 가능 시각을 `details.availableAt`으로 내려보냅니다.
+"같은 지역"은 시/도 기준입니다(ADR-065) — 종로구와 강남구를 같은 주에 가도 둘 다
+서울이라 식물은 한 번만 자랍니다.
+`user_garden_objects.last_grown_at` 기준으로 판정하되, 아직 한 번도 안 자랐으면(`null`)
+`unlocked_at`(해금 시각)부터 잰다 — 안 그러면 해금 직후 바로 재인증했을 때 쿨다운 없이
+곧장 자라버린다. 다음 인증 가능 시각은 에러가 아니라 `VisitReward.nextAvailableAt`
+응답 필드로 내려보낸다(ADR-038 — 쿨다운은 인증 자체를 막지 않아서 에러가 아니다).
 
-**영향** — GARDEN-02 (결과 칸에 반영됨) / `REGION_VISIT_COOLDOWN`
+**영향** — GARDEN-02 (결과 칸에 반영됨) / `REGION_VISIT_COOLDOWN` 코드는 안 씀(ADR-038)
 
 ---
 
@@ -403,7 +407,7 @@ OpenAPI는 HTTP만 기술하므로 이 파일에 담을 수 없습니다.
 이름으로는 찾을 수 있습니다.
 
 기간을 손으로 고칠 수 있게 하려면 **유저 스토리를 먼저 고쳐야 합니다** —
-ARCH-02의 수행 작업이 "이름, 테마, 대표 색상을 변경한다"라 기간이 없습니다.
+ARCH-02의 수행 작업이 "이름, 테마, 디자인(표지·틀)을 변경한다"(ADR-071)라 기간이 없습니다.
 
 **영향** — ARCH-01·ARCH-02·ARCH-04·ARCH-06 / `archives.start_date`·`end_date`는 파생값
 
@@ -483,9 +487,10 @@ ARCH-02의 수행 작업이 "이름, 테마, 대표 색상을 변경한다"라 �
 
 ---
 
-### ADR-035 · 관리자 대시보드는 운영 지표와 콘텐츠 지표 일곱 개로 둔다
+### ADR-035 · 관리자 대시보드는 운영 지표와 콘텐츠 지표 아홉 개로 둔다
 
-**운영** 전체 회원 수 · 오늘 가입 · 미처리 신고 · 제재 중 회원
+**운영** 전체 회원 수 · 오늘 가입 · 미처리 신고 · 제재 중 회원 ·
+미처리 신고 중 가장 오래 기다린 접수 시각 · 이번 주 차단 수
 **콘텐츠** 아카이브 수 · 여행 일정 수 · 게시물 수
 
 **이유** — 운영 지표는 관리자가 **지금 무엇을 처리해야 하는지** 알려줍니다.
@@ -497,7 +502,18 @@ ARCH-02의 수행 작업이 "이름, 테마, 대표 색상을 변경한다"라 �
 정원·방문 인증 지표는 서비스 특성을 보여주지만 운영 판단에는 쓰이지 않습니다.
 둘 다 필요해지면 그때 더합니다.
 
-**영향** — ADMIN-03 / `AdminDashboard`
+**업데이트(2026-12-01)** — 프론트 화면 요청으로 두 필드를 더합니다:
+`oldestPendingReportAt`(미처리 신고 중 가장 오래 기다린 것의 접수 시각 — "가장 오래된 것
+N일 전" 표시용)과 `blockedCountThisWeek`(**KST** 기준 이번 주 월요일 00:00부터 다음
+월요일 00:00 전까지 `BLOCK` 제재가 걸린 횟수). 서버가 UTC로 떠 있어도 경계가 안
+틀리게, KST 월요일 00:00을 서버 시스템 타임존의 같은 시각으로 환산해서 비교한다
+(`AdminDashboardService`). 전자는 추이 그래프가 아니라 단일 시각값이라 "넣지
+않은 것"의 사유(빈 그래프)가 적용되지 않습니다. 후자는 기간 집계이긴 하지만 그래프가
+아니라 정적인 한 주 스냅샷이라 범위가 좁습니다 — 주 단위를 넘는 추이(월별 등)는
+여전히 넣지 않습니다.
+
+**영향** — ADMIN-03 / `AdminDashboard` / `ReportRepository.findFirstByStatusOrderByCreatedAtAsc()` /
+`SanctionRepository.countByTypeAndCreatedAtBetween()`
 
 ---
 
@@ -566,13 +582,27 @@ ARCH-02의 수행 작업이 "이름, 테마, 대표 색상을 변경한다"라 �
 
 ### ADR-041 · 기간을 줄여 갈 곳 없는 장소가 생기면 거부한다
 
-`INVALID_REQUEST`로 막고 `details`에 밀려나는 장소를 담아 앱이 안내하게 합니다.
+~~`INVALID_REQUEST`로 막고 `details`에 밀려나는 장소를 담아 앱이 안내하게
+합니다.~~ → 전용 코드 `TRIP_DAYS_HAVE_PLACES`(409)로 막고 `details.displacedDays`에
+밀려나는 날짜·장소 수를 담아 앱이 안내하게 합니다.
 
 **이유** — 서버가 말없이 지우면 사용자가 넣어둔 것이 사라집니다.
 마지막 날로 옮기면 하루가 갑자기 빽빽해지는데 사용자는 그 사실을 모릅니다.
 **사용자가 넣은 것은 사용자가 치우게 합니다.**
 
-**영향** — PLAN-04 / `PATCH /trips/{tripId}`
+**코드는 2026-12-01에 `INVALID_REQUEST`(400)에서 `TRIP_DAYS_HAVE_PLACES`(409)로
+바꿨습니다** — 요청 자체는 형식상 멀쩡하고(날짜 형식·대소관계 다 맞음), 이
+리소스에 **지금 들어있는 장소들**과 충돌하는 것이라 `COMMON-05`(중복 요청·현재
+상태와 충돌) 쪽이 맞습니다. `TRIP_ARCHIVE_ALREADY_LINKED`(이 리소스의 지금
+연결 상태와 충돌)와 같은 성격입니다.
+
+**`details.displacedDays`의 형태** — `[{ dayNumber, placeCount }]` 배열입니다.
+각 항목은 기간을 줄이면 자리가 없어지는 날짜(`dayNumber`)와 그 날에 이미
+담긴 장소 수(`placeCount`)입니다. 앱은 이 값으로 "2일차에 장소 3곳이 남아
+있어요"처럼 날짜별로 안내할 수 있습니다.
+
+**영향** — PLAN-04 / `PATCH /trips/{tripId}` / `TripService.rejectIfPlacesDisplaced()` /
+`TRIP_DAYS_HAVE_PLACES` 코드 신설
 
 ---
 
@@ -662,7 +692,9 @@ ARCH-02의 수행 작업이 "이름, 테마, 대표 색상을 변경한다"라 �
 ### ADR-048 · 가져온 코스는 새 시작일부터 일차를 다시 매긴다
 
 `POST /posts/{postId}/course/import`에 `startDate`를 받아 원본의 여행 일수만큼 다시 잡습니다.
-생략하면 기간 없는 초안으로 들어옵니다.
+
+~~생략하면 기간 없는 초안으로 들어옵니다.~~ → **뒤집힘.** ADR-059에서 `startDate`를
+필수로 바꿨습니다.
 
 **이유** — 원본 날짜를 그대로 복사하면 **가져오자마자 지난 여행으로 분류됩니다.**
 남의 코스를 가져오는 이유는 앞으로 갈 여행에 쓰려는 것입니다.
@@ -782,7 +814,7 @@ ffmpeg으로 뽑는 방식으로 갑니다. 그때도 앱 코드는 그대로 �
 - 참여 중이던 아카이브에서는 `LEFT` 처리됩니다
 
 **30일 안**
-- `POST /auth/restore`로 되돌릴 수 있습니다
+- `POST /auth/restore/{provider}`로 되돌릴 수 있습니다
 - 닉네임이 계속 점유되고 소셜 계정 연결도 남습니다 — 같은 계정으로 **새로 가입할 수 없고 복구만 됩니다**
 - 종료된 공동 편집은 복구해도 다시 열지 않습니다. 참여자가 이미 복제해 갔을 수 있어 되돌리면 상태가 엉킵니다
 
@@ -800,7 +832,530 @@ ffmpeg으로 뽑는 방식으로 갑니다. 그때도 앱 코드는 그대로 �
 **남은 것** — 법령상 보관 의무가 있는 정보가 무엇이고 익명화 후 무엇을 남겨도 되는지는
 법무 검토가 필요합니다.
 
-**영향** — AUTH-04·AUTH-07 신설 / `POST /auth/restore` / `RESTORE_PERIOD_EXPIRED` 코드
+**영향** — AUTH-04·AUTH-07 신설 / `POST /auth/restore/{provider}` / `RESTORE_PERIOD_EXPIRED` 코드
+
+---
+
+### ADR-055 · 리프레시 토큰은 Redis에 jti 기준으로 저장하고, 유저당 하나만 유효하다
+
+`docs/erd.md`의 "저장소에 두지 않는 것"에 `리프레시 토큰 | Redis (jti → user_id, TTL 7일)`이라고
+목적지만 적어 두었는데, 여기서 구체적인 키 구조와 폐기·재발급 흐름까지 정합니다.
+
+**저장 형태 — 키 두 개**
+
+| 키 | 값 | 용도 |
+|---|---|---|
+| `refresh:jti:{jti}` | `userId` | 리프레시 토큰 검증. 서명이 유효해도 이 키가 없으면 폐기된 토큰이다 |
+| `refresh:user:{userId}` | `jti` | 로그아웃용 역인덱스. 토큰 없이 `userId`만으로 "지금 유효한 jti"를 찾는다 |
+
+둘 다 TTL을 `jwt.refresh-token-expiration-days`(7일)와 맞춥니다.
+
+**왜 토큰 값이 아니라 jti인가** — Redis가 뚫려도 공격자가 얻는 것은 jti뿐이고, 서명 키가 없으니
+그 jti로 토큰을 위조할 수 없습니다. 토큰 값 자체를 저장하면 그 값이 그대로 유효한 자격증명이라
+탈취 시 피해가 더 큽니다.
+
+**재발급(rotation)** — `POST /auth/token/refresh`가 호출되면:
+1. 들어온 리프레시 토큰의 서명과 `jti`를 확인한다
+2. `refresh:jti:{jti}`가 있고 값이 `userId`와 같은지 확인한다 — 없으면 `REFRESH_TOKEN_EXPIRED`
+3. `refresh:jti:{jti}`를 **삭제**하고 새 jti로 두 키를 다시 쓴다
+
+3번에서 이전 키를 지우는 게 핵심입니다. 그냥 `refresh:user:{userId}`만 새 값으로 덮어쓰면
+`refresh:jti:{이전 jti}`가 TTL 만료 전까지 남아 있어 "즉시 폐기"가 아니라 "TTL까지 폐기"가 됩니다.
+
+**로그아웃·탈퇴** — `refresh:user:{userId}`로 현재 jti를 찾아 두 키를 모두 삭제합니다.
+`POST /auth/logout`은 액세스 토큰만 들고 호출되고 리프레시 토큰을 받지 않으므로, `userId`만으로
+지울 수 있는 역인덱스가 없으면 로그아웃 자체가 불가능합니다.
+
+**유저당 하나만 두는 이유** — `POST /auth/logout` 설명에 "기기별로 선택 폐기하지 않는 이유는
+다중 기기 관리 스토리가 없기 때문"이라고 명시돼 있습니다. 여러 기기를 지원할 스토리가 없으니
+`refresh:user:{userId}`를 세트가 아니라 값 하나로 둡니다.
+
+**이유** — `POST /auth/token/refresh` 명세가 "이전 리프레시 토큰은 즉시 폐기됩니다"라고
+명시하는데, 순수 stateless JWT로는 이 요구를 지킬 수 없습니다. 서명만 검증하는 토큰은
+만료 전까지 항상 유효하기 때문입니다.
+
+Redis를 고른 이유는 TTL이 만료 기간과 정확히 맞아떨어져 별도 정리(cleanup) 배치가
+필요 없어서입니다. DB에 저장하면 만료된 행을 지우는 배치를 따로 만들어야 합니다.
+
+**한계** — 유저당 하나만 두므로, 한 사용자가 두 기기에서 동시에 로그인하면 나중 로그인이
+먼저 것의 세션을 무효화합니다. 다중 기기 동시 로그인을 지원하려면 `refresh:user:{userId}`를
+세트로 바꿔야 하는데, 지금은 그런 유저 스토리가 없습니다.
+
+**영향** — AUTH-01·AUTH-03·AUTH-05 / `POST /auth/social/{provider}`·`POST /auth/token/refresh`·
+`POST /auth/logout` / `docs/erd.md`의 "저장소에 두지 않는 것" 항목을 구체화
+
+### ADR-056 · 미디어 조회도 presigned GET으로 하고, 원본·썸네일은 URL이 아니라 키로 저장한다
+
+업로드(ADR-023)와 대칭으로, 조회도 버킷을 비공개로 둔 채 presigned GET으로 합니다.
+그래서 `media.url`·`media.thumbnail_url` 컬럼을 없애고 `storage_key`(원본)·`thumbnail_key`(썸네일)만
+저장합니다. presigned URL은 발급 순간부터 만료 카운트다운이 시작돼 DB에 박아두면 금방 못 씁니다 —
+API 응답의 `url`·`thumbnailUrl`은 조회 시점에 그 키로 서버가 매번 새로 발급합니다.
+
+업로드 URL은 10분(ADR-023), **조회 URL은 1시간**입니다. 화면 하나 보는 동안 만료될 일이 없으면서도
+링크가 영구히 새지는 않는 균형점으로 잡았습니다.
+
+썸네일은 서버가 원본을 내려받아 Thumbnailator로 리사이즈해 별도 오브젝트로 올립니다.
+영상은 만들지 않습니다(ADR-052).
+
+**이유** — 퍼블릭 버킷은 URL만 알면 누구나 접근할 수 있습니다. 지금 트래픽 규모에서 CloudFront를
+얹을 이유는 없지만, presigned 방식으로 시작해 두면 나중에 CloudFront를 앞에 얹어도
+버킷·키 구조를 다시 만들 필요가 없습니다.
+
+**영향** — MEDIA-01 / `media` 테이블 `url`·`thumbnail_url` 삭제, `thumbnail_key` 추가 (**ERD 반영 완료**)
+
+---
+
+### ADR-057 · 가져온 아카이브의 빈 자리는 `ArchiveItem`이 아니라 레이아웃 템플릿으로 둔다
+
+`importSharedArchive`(ARCH-16)는 사진 없이 배치·순서만 가져와 "빈 자리만 있는 아카이브"를 만듭니다.
+이 빈 자리를 `ArchiveItem` 행으로 만들지 않고, `archives.layout_template`(JSONB, nullable)에
+`[{sortOrder, layout}]` 배열로만 저장합니다. `ArchiveItem.media`는 그대로 `NOT NULL`을 유지합니다.
+
+가져온 직후 `items`는 빈 배열이고, 앱은 `layout_template`을 참고해 화면에 빈 자리 윤곽을
+안내로 보여줍니다. 사용자가 사진을 넣을 때는 기존 `addArchiveItems`(ARCH-06)를 그대로 씁니다 —
+새 오퍼레이션이 없습니다.
+
+**이유** — 빈 자리를 진짜 `ArchiveItem`으로 만들려면 (1) `ArchiveItem.media`를 명세의
+`required`에서 빼야 하고 (2) 빈 자리에 나중에 사진을 채워 넣는 방법이 지금 API에 아예 없어
+`updateArchiveItem`에 `mediaId`를 추가하는 등 새 상호작용을 만들어야 합니다.
+템플릿 방식은 `ArchiveItem` 계약을 전혀 안 건드리고 기존 오퍼레이션을 재사용합니다.
+
+**대가** — 서버가 "정확히 이 자리에 넣어라"를 강제하지 않습니다. 앱이 가이드로 보여줄 뿐이고
+사용자가 다른 위치에 넣어도 막지 않습니다. 강제할 근거가 되는 유저 스토리가 없어 문제로 보지 않습니다.
+
+**영향** — ARCH-16 / `archives` 테이블에 `layout_template` 컬럼 추가 (**ERD 반영 필요**) /
+`ArchiveDetail` 응답에 `layoutTemplate`(선택 필드, 원본이 있을 때만) 추가 필요 — `ArchiveItem` 스키마는 안 건드림
+
+---
+
+### ADR-058 · 커서 토큰은 마지막으로 본 항목의 `id`를 Base64로 감싼 값이다
+
+ADR-011이 "커서 방식을 쓴다"까지만 정하고 토큰 안에 뭘 담을지는 정하지 않았습니다. 여기서
+`listArchives`(ARCH-03)·`searchArchives`(ARCH-04)에 쓸 실제 포맷을 정합니다.
+
+**정렬 기준**: `id DESC`. `archives.id`가 `BIGSERIAL`이라 생성 순서와 그대로 일치해
+별도의 정렬 컬럼(예: `created_at`) 없이 `id`만으로 최신순이 됩니다.
+
+**커서 값**: 마지막으로 본 항목의 `id`를 Base64로 인코딩한 문자열. `CursorMeta`가 이미
+"서버가 만든 불투명한 문자열이라 클라이언트가 해석하지 않는다"고 정해뒀으므로, 원래 값이
+단순한 정수여도 그대로 노출하지 않고 감쌉니다.
+
+**조회 방식**: `WHERE id < :cursorId ORDER BY id DESC LIMIT :size + 1`로 `size`보다 하나 더
+가져와, 넘치면 `hasNext=true`로 그 항목을 잘라내고 마지막 항목의 `id`를 다음 커서로 씁니다.
+넘치지 않으면 `hasNext=false`·`nextCursor=null`(`CursorMeta.last()`).
+
+`searchArchives`는 같은 방식 위에 `keyword`·`from`·`to` 조건을 `AND`로 얹습니다 — 정렬·커서
+로직은 동일합니다.
+
+**한계** — 이 방식은 정렬 기준이 단조 증가하는 값(`id`) 하나일 때만 단순합니다. 커뮤니티 피드의
+인기순(`POPULAR`, `like_count` 기준)처럼 정렬 기준이 바뀌는 화면은 `(정렬값, id)` 복합 키를
+커서에 같이 담아야 해서, 그 도메인을 만들 때 별도로 정해야 합니다.
+
+**영향** — ARCH-03·ARCH-04 / 향후 다른 커서 목록(타임캡슐 등)도 `id` 단독 정렬이면 같은 방식을 따름
+
+---
+
+### ADR-059 · `importSharedCourse`의 `startDate`는 생략할 수 없다 (ADR-048 뒤집힘)
+
+`POST /posts/{postId}/course/import`의 `startDate`를 필수로 바꿉니다. 생략하면
+`INVALID_REQUEST`입니다. ADR-048이 정했던 "생략하면 기간 없는 초안" 동작은 뒤집습니다.
+
+**이유** — "날짜 없는 일정"이라는 상태 자체가 지금 구조 어디에도 없습니다.
+`trips.start_date`/`end_date`가 DB에 `NOT NULL`이고, `Trip` 엔티티도 `nullable = false`이고,
+`TripSummary`·`TripDetail`의 날짜 필드도 명세에서 다른 진짜 nullable 필드(`thumbnailUrl` 등)와
+달리 `null`을 허용하지 않고, `TripStatus`도 `[UPCOMING, ONGOING, PAST]` 세 값뿐이라 "아직
+날짜 없음"을 표현할 값이 없습니다. 이 상태를 실제로 만들려면 DB 마이그레이션·엔티티·명세
+(`TripStatus` 새 값, 날짜 필드 nullable화)·`durationDays()`와 목록 정렬·`days` 배열 조립
+로직까지 Trip 도메인 전체를 고쳐야 해서, 들이는 비용이 "가져올 때 날짜를 나중에 정해도
+된다"는 편의보다 큽니다.
+
+**대가** — 코스를 가져오는 시점에 여행 시작일을 반드시 같이 정해야 합니다. 나중으로
+미루고 싶으면 임시 날짜를 넣고 `PATCH /trips/{tripId}`로 나중에 바꾸는 수밖에 없습니다.
+
+**영향** — PLAN-12 / `evergardenapi.yaml`의 `importSharedCourse` 요청 본문(`startDate`
+필수, `requestBody.required: true`, `400 INVALID_REQUEST` 응답 추가)
+
+---
+
+### ADR-060 · `additionalPlaceIds`는 응답에 `tripPlaceId: null`로 나타나고, 적용은 별도 오퍼레이션이 한다
+
+`autoArrangeTrip`이 `additionalPlaceIds`를 실제로 배치 계산에 반영해 `items`에
+포함시킵니다. 아직 저장된 적 없는 장소라 `tripPlaceId`가 `null`입니다.
+
+이 제안을 실제로 적용하는 건 `PUT /trips/{tripId}/places/order`가 아니라 새 오퍼레이션
+`POST /trips/{tripId}/auto-arrange/apply`가 맡습니다. 요청 본문 모양은
+`autoArrangeTrip` 응답과 똑같아서(`AutoArrangeItem` 배열) 클라이언트가 그대로 다시
+보내면 됩니다 — `tripPlaceId`가 있던 항목은 자리 이동, `null`이던 항목은 그 자리에
+새로 추가합니다.
+
+**어느 날짜에 넣을지** — 그 장소를 각 날짜에 임시로 넣어봤을 때 기존 경로에 추가되는
+거리(최적 삽입 비용)가 가장 적은 날짜로 정합니다. 동일한 날짜가 여러 개면 더 작은
+`dayNumber`를 고릅니다. 최종 순서는 그 날짜의 전체 장소(기존 + 이번에 넣어본 것)를
+다시 최적화해서 정하므로, 여기서 고른 자리는 "어느 날짜냐"만 결정하고 정확한 순서는
+아닙니다.
+
+**왜 `PUT /order`에 얹지 않았나** — `PUT /order`는 "지금 일정에 있는 장소 전부의
+자리만 바꾼다"가 계약입니다. 저장된 적 없는 항목이 섞여 들어오면 그 계약이 깨지고,
+`TripPlaceService`의 기존 검증(보낸 개수 = 현재 개수)도 다시 짜야 합니다. 별도
+오퍼레이션으로 두면 두 계약이 서로 안 부딪힙니다.
+
+**대가** — `PUT /order`만 있던 것보다 오퍼레이션이 하나 늘고, 클라이언트는 "이 응답을
+그대로 apply로 보낸다"와 "직접 순서만 바꿀 땐 order를 쓴다"를 구분해야 합니다.
+
+**영향** — PLAN-09 / `evergardenapi.yaml`의 `AutoArrangeRequest`·`AutoArrangeResult`
+스키마, 새 스키마 `AutoArrangeItem`·`AutoArrangeApplyRequest`, 새 오퍼레이션
+`POST /trips/{tripId}/auto-arrange/apply` / `TripPlaceRepository`(FK 제약이 있는
+`trip_places` 신규 추가·재배치를 한 트랜잭션으로 처리)
+
+---
+
+### ADR-061 · `getPlace`의 상세 정보는 처음 조회할 때만 콘텐츠랩에 물어서 DB에 영구 저장한다
+
+`getPlace`가 처음 불릴 때(그 장소의 `detail_synced_at`이 `null`일 때) 공통정보조회
+(`detailCommon2`)·소개정보조회(`detailIntro2`)·관광사진정보조회(`detailImage2`)를
+실시간으로 불러 `overview`·`useTime`·`restDate`·`imageUrls`를 채우고, `places`에
+그대로 영구 저장합니다. 그 뒤로는 다시 묻지 않습니다.
+
+**이유** — 명세는 원래 "짧은 TTL 캐시"를 말했지만, 이 값들(관광지 소개글·이용시간·
+사진)은 자주 바뀌는 정보가 아닙니다. 매번 다시 묻는 건 콘텐츠랩 호출 한도(기능당
+일일 1,000회)를 불필요하게 쓰는 일이고, `places` 테이블 자체가 이미 콘텐츠랩
+캐시(ADR-004)라서 한 번 받은 값을 거기 얹으면 Redis 같은 별도 캐시 저장소도
+필요 없습니다.
+
+**`useTime`/`restDate`는 관광지(12)·문화시설(14)·음식점(39) 세 타입만 채웁니다.**
+`detailIntro2`의 이용시간·휴무일 필드명이 콘텐츠타입마다 달라서(`usetime`/
+`usetimeculture`/`opentimefood` 등), 이 셋을 다른 프로젝트의 실측으로 확인했고
+(관련 PR: team-chaerok/chaerok-be#107, meomul-kyung/back#16) 나머지 다섯 타입
+(축제·여행코스·레포츠·숙박·쇼핑)은 "이용시간·휴무일"과 다른 개념(행사 기간,
+체크인 시간, 소요 시간 등)을 쓰거나 실측상 필드가 비어 있어 억지로 끼워 맞추지
+않고 `null`로 둡니다.
+
+`detailCommon2`는 `contentId` 외의 파라미터를 전부 거부합니다 — `contentTypeId`나
+`overviewYN` 같은 옵션을 붙이면 요청 자체가 거부됩니다(실전 확인).
+
+**대가** — 운영시간·소개글이 실제로 바뀌어도 자동으로 갱신되지 않습니다. 값을
+다시 받아오려면 `detail_synced_at`을 비우는 별도 작업이 필요한데, 아직 만들지
+않았습니다 — 이 정보들이 자주 바뀌지 않는다는 전제와 맞바꾼 선택입니다.
+
+**영향** — PLAN-07 / `places` 테이블에 `image_urls`·`detail_synced_at` 컬럼 추가
+(마이그레이션 V5) / `TourApiClient`의 `fetchDetailCommon`·`fetchDetailIntro`·
+`fetchDetailImages` / 새 서비스 `PlaceDetailFetchService`
+
+---
+
+### ADR-062 · 구글·카카오 소셜 로그인 검증은 토큰 검증 엔드포인트 하나로 끝낸다
+
+ADR-010에 따라 서버는 앱이 보낸 소셜 액세스 토큰을 제공자 API로 검증하는데, 구글·카카오는
+프로필(userinfo) 엔드포인트를 따로 부르지 않습니다. 토큰 검증 엔드포인트 하나로 "우리 앱이
+발급한 토큰인지"와 "누구의 토큰인지"를 한 번에 확인합니다.
+
+| 제공자 | 부르는 엔드포인트 | 응답에서 확인하는 값 |
+|---|---|---|
+| 구글 | `GET /tokeninfo?access_token=...` | `aud`(우리 client-id와 일치) → `sub`(사용자 식별자) |
+| 카카오 | `GET /v1/user/access_token_info` (`Authorization: Bearer`) | `app_id`(우리 app-id와 일치) → `id`(사용자 식별자) |
+| 네이버 | `GET /v1/nid/me` (검증 전용 엔드포인트가 없음) | `resultcode == "00"`이면 유효 → `response.id`(사용자 식별자) |
+
+**이유** — 구글의 `tokeninfo`, 카카오의 `access_token_info` 응답에 이미 검증에 필요한 두 값
+(발급 대상·사용자 식별자)이 같이 들어 있습니다. 프로필 엔드포인트(구글 `userinfo`, 카카오
+`user/me`)를 추가로 부르면 외부 API 왕복이 한 번 더 늘 뿐이고, 거기서 얻는 닉네임·이메일
+같은 프로필 정보는 애초에 쓰지 않습니다 — 닉네임은 서버가 "여행자####" 형태로 직접 만들거나
+(ADR-050) 사용자가 온보딩에서 직접 정합니다.
+
+네이버는 검증 전용 엔드포인트가 없어 프로필 조회 하나가 검증과 식별자 조회를 같이 합니다
+(제한 사항, 기존 설정 파일 주석에 이미 명시돼 있던 내용).
+
+**영향** — AUTH-01·AUTH-02 / `application.yml`의 `oauth.google.user-info-uri`·
+`oauth.kakao.user-info-uri` 제거(`token-info-uri`만 유지) / `SocialAuthClient` 구현체
+
+---
+
+### ADR-063 · 관리자 로그인은 리프레시 토큰을 발급하지 않는다
+
+`AdminSession.refreshToken`은 항상 `null`입니다. 액세스 토큰이 만료되면 재로그인시킵니다.
+
+**이유** — 기존 `RefreshTokenStore`는 Redis 키를 역할 구분 없이 `userId`만으로 관리합니다
+(`refresh:user:{userId}`). `admins`와 `users`는 서로 다른 시퀀스로 ID를 매기기 때문에 값이
+우연히 겹칠 수 있는데, 그대로 재사용하면 관리자 로그인이 같은 ID의 일반 회원 리프레시
+토큰을 덮어쓰는 충돌이 생깁니다. 관리자 세션은 일반 회원보다 짧고 드물게 쓰여
+재로그인 비용이 크지 않아, 스토어에 역할 네임스페이스를 새로 만드는 것보다
+아예 발급하지 않는 쪽이 단순하고 안전합니다.
+
+**대가** — 관리자는 액세스 토큰이 만료될 때마다 다시 로그인해야 합니다.
+
+**영향** — ADMIN-01·ADMIN-02 / `AdminSession.refreshToken`은 스키마상 nullable이지만
+실제로는 항상 `null` / `adminLogout`은 폐기할 토큰이 없어 인증 확인 외에 하는 일이 없음
+
+---
+
+### ADR-064 · 콘텐츠 강제 삭제 사유는 Post·Comment에 컬럼으로 직접 남긴다
+
+`posts`·`comments`에 `deleted_by_admin_id`·`delete_reason` 컬럼을 추가합니다(마이그레이션 V8).
+관리자가 강제 삭제할 때만 채우고, 작성자 본인 삭제(COMM-06·13·16)는 그대로 `null`입니다.
+
+**이유** — `sanctions` 테이블은 `user_id`가 필수라 콘텐츠 삭제 사유를 그대로 넣기 애매하고,
+`SanctionType`도 `WARNING`/`BLOCK`/`UNBLOCK`뿐이라 "콘텐츠 삭제"를 억지로 끼워 넣으면
+`AdminUserDetail.sanctions`(경고·차단·해제 이력)의 의미가 깨집니다. 별도 감사 로그 테이블을
+새로 파는 대신, `User.withdrawnAt`·`Report.reviewedBy`/`note`처럼 감사 메타데이터를 해당
+엔티티에 직접 두는 기존 패턴을 그대로 따릅니다.
+
+**영향** — ADMIN-06·ADMIN-07·ADMIN-08 / `posts`·`comments` 테이블에 컬럼 추가(마이그레이션 V8)
+/ `Post.adminDelete()`·`Comment.adminDelete()`
+
+---
+
+### ADR-065 · 지역 전용 정원 오브젝트는 시/도 단위로 지역당 하나다
+
+`garden_objects.region_code`에 유니크 제약을 추가합니다(마이그레이션 V9). 공통 오브젝트
+(`region_code IS NULL`)는 PostgreSQL이 NULL을 서로 다른 값으로 취급해 이 제약 밖이라
+여러 개 그대로 허용됩니다.
+
+**지역 단위는 시/도다** — `regions` 테이블엔 시/도(`SIDO`)와 시군구(`SIGUNGU`) 둘 다
+들어있는데, 지역 전용 오브젝트는 시/도 단위로 설계됐습니다. 그래서
+`garden_objects.region_code`엔 시/도 코드만 넣습니다(DB가 레벨까지 강제하진 않으니
+운영 입력 시 주의가 필요합니다).
+
+**근데 방문 인증은 시군구로 판정되는 경우가 더 많다** — `region_visits.region_code`는
+`RegionDeterminationService`가 콘텐츠랩에서 가장 가까운 관광지의 지역코드를 그대로 쓴
+값인데, 대부분의 관광지가 시군구 코드를 갖고 있어 시군구로 판정되는 쪽이 흔합니다.
+이 값을 그대로 `garden_objects.region_code`와 매칭하면, 시/도에 등록된 오브젝트가
+영영 안 뽑힙니다 — "서울"에 식물을 등록해도 방문 인증은 "종로구"로 찍혀서 매칭이
+안 되는 식입니다.
+
+**해결** — `Region.sido()`를 추가해 이미 시/도면 자기 자신, 시군구면 `parent`를
+돌려줍니다. 오브젝트를 찾는 두 곳(`RegionVisitService.applyReward`,
+`RegionService.getRegion`)이 전달받은 지역을 그대로 안 쓰고 `sido()`로 올려서 찾도록
+고쳤습니다. `region_visits.region_code` 자체(방문 기록)는 그대로 시군구 정밀도를
+유지합니다 — 보상 판정 시점에만 시/도로 정규화합니다.
+
+**이유(유니크 제약)** — 지역 방문 인증 보상 로직(`RegionVisitService.applyReward`,
+GARDEN-02)이 `findByRegion_Code(...).stream().findFirst()`로 그 지역의 오브젝트 중
+하나만 골라 해금·성장시킵니다. DB가 지역당 여러 개를 막지 않는 채로 두면, 실수로
+같은 지역에 오브젝트를 두 개 넣었을 때 어느 게 뽑힐지 보장이 없는 채로 조용히
+동작합니다. `RegionDetail.availableGardenObjects`가 명세상 배열로 선언돼 있어
+"지역당 여러 개"도 가능한 것처럼 보이지만, 실제로 그걸 처리하는 로직이 없어 지금
+단계에서는 "지역당 하나"로 명확히 하는 쪽을 선택합니다. 배열 스키마 자체는 바꾸지
+않습니다 — 항상 0개 또는 1개가 담기는 배열로 남습니다.
+
+**지금은 전부 `PLANT`이고, 지역당 하나씩 16개뿐이다** — `scripts/seed-garden-objects.sql`이
+넣는 16개가 모두 `type=PLANT`, `region_code`도 모두 채워져 있습니다. `type=OBJECT`나
+공통(`region_code IS NULL`) 행은 지금 하나도 없습니다 — 스키마가 허용은 하지만 실제로
+써본 적이 없습니다. 이 ADR의 규칙(지역당 하나, 공통은 여러 개 허용)은 타입과 무관하게
+적용되므로, 나중에 `OBJECT` 타입이나 공통 오브젝트를 실제로 쓰게 돼도 그대로 유지됩니다.
+DB·코드를 지금 당장 바꾸지는 않고, 현황만 문서에 남겨둡니다.
+
+**영향** — GARDEN-01·GARDEN-02·MAP-03 / `garden_objects` 테이블(마이그레이션 V9) /
+`Region.sido()` / `RegionVisitService.applyReward()` / `RegionService.getRegion()`
+
+---
+
+### ADR-066 · 정원 배치는 해금 순서 기준 자동 배치다. 꾸미기는 2차
+
+`positionX`/`positionY`가 `null`이면, 앱이 정해둔 자리(슬롯)에 `GET /garden` 응답의
+`objects` 배열 순서대로 자동 배치합니다. 그 순서는 이미 해금한 순(`unlockedAt` 오름차순,
+`UserGardenObjectRepository.findByUser_IdOrderByUnlockedAtAsc`)이라 추가 계산이 필요
+없습니다. 사용자가 직접 자리를 옮기는 "꾸미기" 기능은 2차 범위입니다.
+
+**자리 개수는 시/도 수만큼이면 충분하다** — 지역 전용 오브젝트는 시/도 단위로
+지역당 하나라(ADR-065) 최대 시/도 수를 넘지 않습니다. 실제로 동기화해보니(2026-11-30)
+콘텐츠랩 기준 시/도가 **16개**였습니다 — 광주광역시·전라남도가 "전남광주통합특별시"
+하나로 들어옵니다. 이 숫자는 콘텐츠랩이 주는 실제 행정구역 데이터에 달려있어
+바뀔 수 있으니, 고정값 "17"로 가정하지 않습니다. 다만 공통 오브젝트(`region_code
+IS NULL`)는 ADR-065에서도 여러 개를 허용해뒀으므로(지금은 하나도 없습니다 —
+ADR-065 참고), 나중에 공통 오브젝트를 추가하면 해금 가능한 오브젝트 총수가 이
+수를 넘을 수 있습니다 — 그때 자리 규칙(슬롯을 늘릴지, 스크롤을 둘지 등)을 다시
+정합니다.
+
+**이유** — 이건 원래 디자인에서만 정해져 있던 내용이라, 앱 개발자가 명세만 보고는
+"`positionX`/`positionY`가 둘 다 `null`인데 그럼 뭘 어디에 그려야 하나"를 알 수 없었습니다.
+`UserGardenObject.moveTo()`(자리 옮기기)와 그 값을 설정할 오퍼레이션이 코드에 이미
+준비는 돼 있지만, 2차 범위라 지금은 호출하는 곳이 없습니다 — 그래서 "일단은 null이면
+자동 배치"라는 1차 범위의 계약을 명시적으로 남깁니다.
+
+**영향** — GARDEN-01 / `Garden`·`UserGardenObject` 스키마에 설명 보강 /
+`UserGardenObject.moveTo()`(2차 범위로 보류, 지금은 호출되지 않음)
+
+---
+
+### ADR-067 · 정원 오브젝트 이미지는 앱에 내장한다. `imageUrl`은 안 쓴다
+
+`GardenObject.imageUrl`은 계속 `null`로 둡니다. 식물·오브젝트 그림은 서버가 URL로
+내려주는 대신 **앱 asset으로 내장**하고, 앱이 `GardenObject.name`을 키로 로컬
+이미지를 매핑합니다.
+
+**이유** — 16개(시/도 수, ADR-065·ADR-066)로 고정된, 디자인 때 한 번 정해지는
+아이콘 세트입니다. 사용자가 올리는 사진(ADR-023, presigned URL)과 성격이 달라
+서버가 호스팅할 이유가 없고, 지금은 이걸 올릴 관리자 도구도 없습니다. 대가는
+그림을 바꾸거나 추가할 때 앱 업데이트가 필요하다는 것인데, 자주 바뀔 콘텐츠가
+아니라 받아들입니다. 나중에 시즌 콘텐츠처럼 자주 교체해야 하면 그때 다시 봅니다.
+
+**매핑 키는 `gardenObjectId`가 아니라 `name`이다** — `gardenObjectId`는 환경마다
+(로컬·스테이징·운영, 또는 시딩을 다시 돌릴 때) 값이 달라질 수 있는 자동증가값이라
+앱이 하드코딩하기에 위험합니다. `name`은 저희가 직접 정하는 문자열이라 안정적이지만,
+겹치면 매핑이 깨지므로 `garden_objects.name`에 유니크 제약을 추가합니다
+(마이그레이션 V10).
+
+**영향** — GARDEN-01 / `garden_objects` 테이블(마이그레이션 V10) /
+`GardenObject.name`·`imageUrl` 명세 설명 보강
+
+---
+
+### ADR-068 · 프로필 사진은 URL이 아니라 Media 참조로 저장한다
+
+`users.profile_image_url`(TEXT)을 없애고 `users.profile_media_id`(→ `media.id`)로
+바꿉니다(마이그레이션 V11). `ProfileUpdateRequest.profileImageUrl`도 `profileMediaId`로
+바뀝니다 — 클라이언트는 `POST /media/upload-urls`·`/complete`로 먼저 올린 사진의
+`mediaId`를 보냅니다. 조회(`MyProfile`·`PublicProfile`·`Author`·`Collaborator` 등
+프로필 사진이 나오는 모든 응답)는 `media`와 똑같이 presigned GET으로 그때그때
+URL을 만듭니다(`MediaMapper.presignProfileUrl()`).
+
+**이유** — ADR-056이 "presigned URL은 발급 순간부터 만료 카운트다운이 시작돼
+DB에 박아두면 금방 못 쓴다"고 이미 정했는데, `users.profile_image_url`만 이 규칙을
+안 따르고 클라이언트가 보낸 URL을 그대로 저장하고 있었습니다. `media` 테이블이
+이미 아카이브·타임캡슐이 함께 쓰는 범용 엔티티라(업로드 완료 검증·소유자 확인·
+썸네일까지 전부 갖춰져 있음), 프로필 사진도 새 메커니즘을 만들지 않고 이걸
+재사용합니다.
+
+**검증은 `ArchiveItemService.addItems()`와 같은 패턴이다** — `ProfileMediaResolver`가
+`mediaId`로 찾은 `Media`가 `READY`이고 본인이 올린 것인지 확인합니다. 아니면 각각
+`MEDIA_NOT_FOUND`·`NOT_RESOURCE_OWNER`입니다. **영상은 프로필로 쓸 수 없습니다** —
+`type`이 `IMAGE`가 아니면 업로드 형식 검증과 같은 코드인 `INVALID_MEDIA_FORMAT`을
+재사용합니다(새 코드를 안 만듦). `completeOnboarding`(ONB-01)·`updateMyProfile`
+(MY-02)이 이 검증을 공유합니다.
+
+**영향이 생각보다 넓었다** — `User.profileImageUrl`을 지우자 `Author`(댓글·게시물
+작성자)·`CollaboratorResponse`(아카이브 공동 편집자)·`AdminReportSummary`·
+`AdminReportDetail`(신고 대상·신고자)까지 전부 이 컬럼을 그대로 복사해 쓰고 있어서
+같이 고쳐야 했습니다. 이 레코드들의 `profileImageUrl`은 이제 호출하는 쪽이
+`MediaMapper.presignProfileUrl()`로 미리 구해서 넘겨야 합니다 — 레코드 자체는
+Spring Bean이 아니라 DB/presign에 접근할 수 없어서입니다.
+
+**영향** — MY-01·MY-02·ONB-01·COMM-11·COMM-14·ARCH-10·ARCH-11·ADMIN-14·ADMIN-15 /
+`users` 테이블(마이그레이션 V11) / `ProfileMediaResolver`(신규) /
+`MediaMapper.presignProfileUrl()`(신규) / `Author`·`CollaboratorResponse`·
+`AdminReportSummary`·`AdminReportDetail`의 `of()` 시그니처 변경
+
+---
+
+### ADR-069 · 닉네임 중복 확인은 저장을 보장하지 않는 미리보기 전용이다
+
+`GET /users/nickname-availability`를 새로 만듭니다. 입력하는 동안 바로 쓸 수
+있는지 보여주는 용도로, `completeOnboarding`(ONB-01)·`updateMyProfile`(MY-02)의
+`nickname` 검증 규칙(ADR-053·ADR-025)을 그대로 씁니다.
+
+**이 확인은 최종 보장이 아니다** — ADR-006이 이미 "중복은 애플리케이션이
+아니라 DB 제약으로 막는다"고 정해뒀습니다. 확인 시점과 저장 시도 시점 사이에
+다른 사용자가 같은 닉네임을 먼저 가져가는 경합은 이 오퍼레이션으로 없앨 수
+없고, 없애려고도 하지 않습니다. 최종 판정은 여전히 저장 시도의
+`NICKNAME_DUPLICATED`(409)입니다 — 이 오퍼레이션은 그 전에 "굳이 시도해서
+실패를 볼 필요 없게" 미리 보여주는 UX용 보조 기능일 뿐입니다.
+
+**탈퇴한 회원의 닉네임도 사용 중으로 나온다** — `UserRepository.findByNickname()`은
+상태로 거르지 않습니다. 복구 유예 기간(ADR-054) 동안은 `users.nickname` UNIQUE
+제약이 여전히 그 값을 쥐고 있어서, "사용 가능"이라고 보여준 뒤 저장을 시도하면
+바로 실패하는 거짓 양성이 생깁니다. `search()`(ARCH-10, 활성 사용자만 보여줌)와
+목적이 다른 조회라 같은 필터를 쓸 수 없습니다.
+
+**본인이 지금 쓰는 닉네임도 사용 중(`available: false`)으로 나온다** — 이 오퍼레이션은
+"그 닉네임을 가진 행이 있는가"만 보고 "누가 가졌는가"는 보지 않습니다. 그래서
+프로필 수정(MY-02)에서 닉네임을 안 바꾸고 그대로 다시 보내면 이 API로는 항상
+`false`가 나옵니다 — 앱은 입력값이 지금 닉네임과 같으면 이 오퍼레이션을 부르지
+않아야 합니다. 저장(`updateMyProfile`) 쪽은 본인 값 그대로 보내도 UNIQUE 제약
+위반이 나지 않아 정상 처리됩니다(ADR-070).
+
+**영향** — ONB-03(신규 유저 스토리) / ONB-01·MY-02(기존 닉네임 검증 규칙 재사용) /
+`GET /users/nickname-availability` / `UserService.checkNicknameAvailability()` /
+`NicknameAvailability` 스키마 / `NICKNAME_DUPLICATED` 설명 보강
+
+---
+
+### ADR-070 · `DataIntegrityViolationException`은 제약 이름으로 구분해서 잡는다
+
+`OnboardingService.completeOnboarding()`과 `MyPageService.updateMyProfile()`은
+저장 시도 후 `DataIntegrityViolationException`을 잡아 `NICKNAME_DUPLICATED`로
+바꾼다(ADR-006). 지금까지는 어떤 제약을 어겼는지 보지 않고 무조건 이렇게
+바꿨다 — `users` 테이블의 UNIQUE 제약이 `users_nickname_uk` 하나뿐이라
+문제가 없었을 뿐이다.
+
+**이유** — `users`에 다른 UNIQUE 제약이 나중에 생기면(예: 이메일), 그 위반도
+닉네임 중복으로 잘못 응답해 클라이언트가 틀린 안내를 보여주게 된다. Postgres는
+제약 이름을 에러 메시지에 그대로 담아 보내므로(`violates unique constraint
+"users_nickname_uk"`), `DbConstraints.violates()`로 그 이름을 확인한 뒤에만
+`NICKNAME_DUPLICATED`로 바꾸고, 아니면 원래 예외를 그대로 던진다.
+
+**영향** — `global.util.DbConstraints`(신규) / `User.NICKNAME_UNIQUE_CONSTRAINT`(신규) /
+`OnboardingService.completeOnboarding()` / `MyPageService.updateMyProfile()`
+
+---
+
+### ADR-071 · 아카이브 디자인은 앱 내장 키로 저장한다. 접두어만 검증하고 목록은 서버에 고정하지 않는다
+
+"대표 색상"(`primary_color`) 고르기를 없애고, 테마 안에서 구체적인 디자인(표지·틀)을
+고르는 것으로 바꿉니다. `archives.design_key`(V12)에 `cover_forest` 같은 키 문자열만
+저장하고, 그림 자체는 앱에 내장합니다(정원 식물과 같은 방식, ADR-067).
+
+**테마-접두어 매핑** — BOOK·ALBUM은 표지 디자인 목록을 공유해 같은 접두어
+`cover_`를 쓰고, POLAROID는 `polaroid_`, SCRAPBOOK은 `tape_`를 씁니다. enum 이름에서
+자동으로 유도되지 않는 명시적 매핑입니다(`ArchiveTheme.designKeyPrefix()`). `design_key`는
+`^(cover|polaroid|tape)_[a-z]{2,30}$` 형식이어야 하고, 접두어가 테마와 안 맞으면
+`INVALID_REQUEST`(400)입니다.
+
+**서버가 테마 변경에 맞춰 디자인 키를 대신 바꾸지 않습니다** — `Archive.update()`의
+기존 원칙("테마를 바꿔도 배치를 다시 계산하지 않는다, 공들여 맞춘 구성이 말없이
+흐트러지면 안 된다")과 같은 이유입니다. 그래서 `theme`을 보낼 때는 `designKey`도
+항상 같이 보내야 하고, 안 보내면 `INVALID_REQUEST`입니다. BOOK↔ALBUM처럼 같은
+`cover_` 접두어를 공유하는 테마 사이를 전환할 때는 같은 디자인 키를 그대로
+유지한 채 보내면 통과합니다.
+
+**접두어만 검증하고 정확한 키 목록은 서버에 고정하지 않습니다** — 이 프로젝트에
+새로 도입하는 방식입니다(참고로 ADR-067의 `GardenObject.name`은 이런 형식 검증이
+전혀 없고 DB UNIQUE 제약만 있어, 선례로 보기엔 다릅니다). 디자인이 앱 업데이트로
+추가될 때마다 서버를 다시 배포하지 않기 위해서입니다. 앱이 모르는 키를 받으면
+그 테마의 기본 디자인으로 보여줍니다.
+
+**영향** — ARCH-01·ARCH-02(유저 스토리 "대표 색상"→"디자인(표지·틀)") /
+`archives` 테이블(마이그레이션 V12, `primary_color` 삭제·`design_key` 추가) /
+`ArchiveTheme.designKeyPrefix()`·`matchesDesignKey()`(신규) / `ArchiveService.create()`·
+`update()` / `ArchiveCopyService.duplicate()`·`importShared()` / `docs/realtime-editing.md`의
+`archive.updated` 이벤트 설명
+
+---
+
+### ADR-072 · 아카이브 꾸미기 스티커는 별도 테이블로 둔다. 사진과 같은 좌표계를 쓴다
+
+사용자가 아카이브에 스티커·깃발을 원하는 위치에 붙이고, 옮기고, 지울 수 있게
+합니다(ARCH-19·20). 그림은 앱에 내장하고(ADR-071과 같은 방식) 서버는
+`sticker_key`만 저장합니다.
+
+**`archive_items`가 아니라 새 테이블 `archive_decorations`(V13)에 둡니다** —
+`ArchiveItem.media`가 `NOT NULL`이라, 미디어 없는 꾸밈 요소를 같은 테이블에
+넣으면 그 제약이 깨집니다. 좌표계는 `ArchiveLayout`(x/y/width/height/rotation,
+캔버스 폭 기준 비율)을 그대로 재사용합니다 — 사진과 스티커가 같은 캔버스 위에
+있으니 좌표계가 같아야 위치가 맞습니다.
+
+**범위 검증과 총량 제한은 이 기능에서 처음 도입합니다** — `layout`의 x/y/width/height는
+0~1, `rotation`은 −180~180이어야 하고(`ArchiveItemService.validateLayout()`과 같은
+방식으로 서비스 레이어에서 직접 검사, DB 제약은 아님), 아카이브 하나당 스티커는
+최대 100개입니다. 기존 `archive_items`는 요청 1건당 개수만 제한했지(`@Size(max=20)`)
+아카이브 전체 총량을 세는 로직이 없었습니다.
+
+**테마·디자인이 바뀌어도 스티커는 그대로 둡니다** — 서버가 옮기거나 지우지
+않습니다. `Archive.update()`가 테마를 바꿔도 배치를 다시 계산하지 않는 것과
+같은 원칙입니다(ADR-071).
+
+**권한은 사진 편집과 같습니다** — `ArchiveAccessGuard.checkEditable()`을 그대로
+씁니다. 소유자·`JOINED` 공동편집자만 가능하고, 종료된 공동 편집은
+`COLLABORATION_CLOSED`, 참여자가 아니면 `NOT_RESOURCE_OWNER`입니다.
+
+**복제·가져오기(ARCH-15·16) 둘 다 스티커를 복제합니다** — 스티커는 개인 사진이
+아니라 "틀"에 해당한다고 보았습니다. 미디어 의존이 없는 순수 데이터(키·위치·순서)라
+파일 복제 없이 행만 복사하면 됩니다. 원래 붙인 사람(`created_by`)도 그대로
+유지합니다 — `copyItems()`가 `media.uploader`를 바꾸지 않는 것과 같은 원칙입니다.
+
+**영향** — ARCH-19·20(신규 유저 스토리) / `archive_decorations` 테이블(마이그레이션 V13) /
+`ArchiveDecoration`·`ArchiveDecorationService`·`ArchiveDecorationController`(신규) /
+`ArchiveCopyService.duplicate()`·`importShared()`(스티커 복제 추가) /
+`ArchiveMapper.toDetail()`(`decorations` 필드 추가) / `ARCHIVE_DECORATION_NOT_FOUND` 코드 신설 /
+`docs/realtime-editing.md`에 `decoration.added`·`updated`·`removed` 이벤트 추가
 
 ---
 
@@ -811,13 +1366,3 @@ ffmpeg으로 뽑는 방식으로 갑니다. 그때도 앱 코드는 그대로 �
 | 항목 | 무엇이 걸려 있나 | 결정 주체 |
 |---|---|---|
 | 개인정보 보관·파기 범위 | 30일 유예와 익명화까지는 정했습니다(ADR-054). 법령상 보관 의무 정보와 익명화 후 남길 범위가 미정입니다 (AUTH-04) | 법무 |
-
-### 플래너 도메인에서 새로 드러난 미정 항목 (2026-09-07)
-
-| 항목 | 무엇이 걸려 있나 | 결정 주체 |
-|---|---|---|
-
-### 아카이브 · 지도 · 정원에서 드러난 미정 항목 (2026-09-07)
-
-| 항목 | 무엇이 걸려 있나 | 결정 주체 |
-|---|---|---|

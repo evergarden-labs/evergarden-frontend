@@ -1,8 +1,8 @@
 # ERD
 
-> 최종 수정 2026-09-07 · 근거 문서 5종 중 하나
+> 최종 수정 2026-11-30 · 근거 문서 5종 중 하나
 >
-> 테이블 25개. 모든 테이블은 `created_at`·`updated_at`을 가지며 아래 표에서는 생략했습니다
+> 테이블 26개. 모든 테이블은 `created_at`·`updated_at`을 가지며 아래 표에서는 생략했습니다
 > (`post_likes`처럼 수정될 일이 없는 테이블은 `created_at`만).
 >
 > 설계 근거는 `docs/decisions.md`(ADR)에 있습니다. 각 컬럼의 비고에 ADR 번호를 달았습니다.
@@ -11,8 +11,7 @@
 
 | 데이터 | 어디에 | 왜 |
 |---|---|---|
-| 리프레시 토큰 | Redis (`jti → user_id`, TTL 7일) | 만료 관리를 TTL에 맡깁니다 |
-| 콘텐츠랩 상세 응답 | Redis (짧은 TTL) | `places`에는 자주 쓰는 필드만 적재합니다 |
+| 리프레시 토큰 | Redis (`jti → user_id`, TTL 7일) | 만료 관리를 TTL에 맡깁니다. 관리자 로그인은 아예 발급하지 않음 (ADR-063) |
 | 사진·영상 원본 | S3 | `media.storage_key`로 참조 (ADR-023) |
 
 ---
@@ -23,7 +22,7 @@
 |---|---|---|---|---|
 | `id` | BIGSERIAL | PK | N |  |
 | `nickname` | VARCHAR(20) | UK | N | 한글·영문·숫자만 (ADR-053) · 중복 불가 (ADR-025) · 건너뛴 사용자는 여행자+숫자 (ADR-050) |
-| `profile_image_url` | TEXT |  | Y |  |
+| `profile_media_id` | BIGINT | FK | Y | → media. URL이 아니라 참조다 — presigned GET으로 그때그때 URL을 만든다(ADR-068·ADR-056) |
 | `status` | VARCHAR(20) |  | N | ACTIVE / WARNED / BLOCKED / WITHDRAWN |
 | `valid_report_count` | INT |  | N | 유효 판정된 누적 신고. 1이면 경고, 3이면 차단 (ADMIN-10) |
 | `onboarding_completed` | BOOLEAN |  | N | 기본값 false |
@@ -53,7 +52,7 @@
 | 컬럼 | 타입 | 키 | NULL | 비고 |
 |---|---|---|---|---|
 | `code` | VARCHAR(10) | PK | N | 콘텐츠랩 areaCode / sigunguCode 원본 (ADR-004) |
-| `parent_code` | VARCHAR(10) | FK | Y | → regions. 시/도는 NULL |
+| `parent_code` | VARCHAR(10) | FK | Y | → regions. 시/도는 NULL, 시군구는 필수 (`regions_hierarchy_chk`) |
 | `level` | VARCHAR(10) |  | N | SIDO / SIGUNGU |
 | `name` | VARCHAR(50) |  | N |  |
 | `center_lat` | NUMERIC(10,7) |  | N | 지도 이동·근사 판정용 |
@@ -69,14 +68,16 @@
 | `content_type_id` | VARCHAR(10) |  | Y | 관광지·음식점·숙박 등 분류 |
 | `title` | VARCHAR(200) |  | N |  |
 | `addr` | VARCHAR(300) |  | Y |  |
-| `tel` | VARCHAR(50) |  | Y |  |
+| `tel` | TEXT |  | Y | 자유 텍스트라 길이를 예측할 수 없음. 원래 VARCHAR(50)이었다가 실전 데이터로 넘쳐서 변경 |
 | `lat` | NUMERIC(10,7) |  | N | 동선 계산·주변 추천에 사용 |
 | `lng` | NUMERIC(10,7) |  | N |  |
 | `region_code` | VARCHAR(10) | FK | N | → regions. 게시물 지역 추출의 출발점 |
 | `thumbnail_url` | TEXT |  | Y |  |
-| `overview` | TEXT |  | Y | 콘텐츠랩 소개글 |
-| `use_time` | TEXT |  | Y | 이용 시간. 원문 그대로 (ADR-049) |
-| `rest_date` | TEXT |  | Y | 휴무일. 원문 그대로 (ADR-049) |
+| `overview` | TEXT |  | Y | 콘텐츠랩 소개글. `getPlace` 최초 조회 때만 실시간으로 채움 (ADR-061) |
+| `use_time` | TEXT |  | Y | 이용 시간. 원문 그대로 (ADR-049). 관광지·문화시설·음식점만 채워짐 (ADR-061) |
+| `rest_date` | TEXT |  | Y | 휴무일. 원문 그대로 (ADR-049). `use_time`과 같은 제약 (ADR-061) |
+| `image_urls` | TEXT |  | Y | 관광 사진 URL 목록을 JSON 배열 문자열로 저장 (ADR-061) |
+| `detail_synced_at` | TIMESTAMPTZ |  | Y | `overview`·`use_time`·`rest_date`·`image_urls`를 채운 시각. `null`=아직 안 채움 (ADR-061) |
 | `synced_at` | TIMESTAMPTZ |  | N |  |
 
 ## `trips` · 여행 일정 = 공유 대상인 코스
@@ -115,7 +116,7 @@
 |---|---|---|---|---|
 | `id` | BIGSERIAL | PK | N |  |
 | `user_id` | BIGINT | FK | N | → users |
-| `region_code` | VARCHAR(10) | FK | N | → regions |
+| `region_code` | VARCHAR(10) | FK | N | → regions. 시/도·시군구 둘 다 올 수 있다 — 콘텐츠랩이 준 가장 가까운 관광지 기준이라 시군구가 더 흔하다. 정원 오브젝트 매칭은 이 값을 그대로 안 쓰고 `Region.sido()`로 시/도까지 올려서 한다(ADR-065) |
 | `lat` | NUMERIC(10,7) |  | N | 인증 시점 좌표. 어뷰징 조사 근거 |
 | `lng` | NUMERIC(10,7) |  | N |  |
 | `accuracy_meters` | NUMERIC(6,1) |  | Y | 단말이 보낸 정확도. 100m 초과면 거절 (ADR-016) |
@@ -127,11 +128,11 @@
 | 컬럼 | 타입 | 키 | NULL | 비고 |
 |---|---|---|---|---|
 | `id` | BIGSERIAL | PK | N |  |
-| `region_code` | VARCHAR(10) | FK | Y | → regions. 지역 전용이면 지정, 공통이면 NULL |
-| `name` | VARCHAR(50) |  | N |  |
-| `type` | VARCHAR(10) |  | N | PLANT / OBJECT |
+| `region_code` | VARCHAR(10) | FK,UK | Y | → regions. 지역 전용이면 **반드시 시/도 코드**(시군구 아님), 공통이면 NULL. 지역당 하나(ADR-065) — NULL(공통)끼리는 UK 대상이 아니라 여러 개 허용. 시군구 코드를 넣으면 영영 안 뽑힌다 — DB가 막아주지 않으니 운영 입력 시 주의 필요 |
+| `name` | VARCHAR(50) | UK | N | 앱이 이 값으로 내장 이미지를 매핑한다 — gardenObjectId(자동증가)는 환경마다 달라질 수 있어 매핑 키로 못 쓴다(ADR-067) |
+| `type` | VARCHAR(10) |  | N | PLANT / OBJECT. 지금은 PLANT만 시딩돼 있다 — OBJECT는 스키마상 가능하지만 아직 쓴 적이 없다(ADR-065) |
 | `max_stage` | SMALLINT |  | N | 더 자랄 수 없는 단계 |
-| `image_url` | TEXT |  | Y |  |
+| `image_url` | TEXT |  | Y | 지금은 항상 NULL — 이미지는 서버가 아니라 앱에 내장(ADR-067) |
 
 ## `user_garden_objects` · 해금하고 키운 것
 
@@ -141,8 +142,8 @@
 | `user_id` | BIGINT | FK | N | → users |
 | `garden_object_id` | BIGINT | FK | N | → garden_objects |
 | `stage` | SMALLINT |  | N | 현재 성장 단계. 기본값 1 |
-| `position_x` | SMALLINT |  | Y | 정원 안 배치 좌표 |
-| `position_y` | SMALLINT |  | Y |  |
+| `position_x` | SMALLINT |  | Y | 정원 안 배치 좌표. null이면 해금 순서대로 자동 배치, 꾸미기는 2차 (ADR-066) |
+| `position_y` | SMALLINT |  | Y | position_x와 같은 규칙 (ADR-066) |
 | `unlocked_at` | TIMESTAMPTZ |  | N |  |
 | `last_grown_at` | TIMESTAMPTZ |  | Y | 7일 쿨다운 판정 기준 (ADR-018) |
 | `(user_id, garden_object_id)` | — | UK |  | 같은 식물 두 번 해금 불가 |
@@ -155,9 +156,8 @@
 | `user_id` | BIGINT | FK | N | 업로더 |
 | `status` | VARCHAR(10) |  | N | PENDING / READY. READY만 다른 도메인에서 사용 가능 (ADR-023) |
 | `type` | VARCHAR(10) |  | N | IMAGE / VIDEO |
-| `storage_key` | TEXT |  | N | S3 오브젝트 키 |
-| `url` | TEXT |  | Y | PENDING이면 아직 없음 |
-| `thumbnail_url` | TEXT |  | Y | 사진 리사이즈본. **영상은 항상 NULL** (ADR-052) |
+| `storage_key` | TEXT |  | N | S3 오브젝트 키. 원본 조회는 이 키로 매번 presigned GET을 발급한다 |
+| `thumbnail_key` | TEXT |  | Y | 사진 리사이즈본의 S3 키. **영상은 항상 NULL** (ADR-052) |
 | `width` | INT |  | Y |  |
 | `height` | INT |  | Y |  |
 | `duration_ms` | INT |  | Y | 영상만. 앱이 보낸 값 (ADR-052) |
@@ -200,12 +200,13 @@
 | `trip_id` | BIGINT | FK,UK | Y | → trips. ON DELETE SET NULL. 1:1이되 각자 독립 (ADR-001) |
 | `title` | VARCHAR(60) |  | N |  |
 | `theme` | VARCHAR(12) |  | N | BOOK / POLAROID / ALBUM / SCRAPBOOK |
-| `primary_color` | CHAR(7) |  | Y | #RRGGBB |
+| `design_key` | VARCHAR(40) |  | N | 앱 내장 디자인 그림의 키(ADR-071). 접두어만 테마와 일치하면 되고 정확한 키 목록은 서버에 고정하지 않는다. BOOK·ALBUM은 `cover_` 접두어를 공유, POLAROID는 `polaroid_`, SCRAPBOOK은 `tape_` |
 | `cover_item_id` | BIGINT | FK | Y | → archive_items. 대표 사진 (ARCH-08) |
 | `start_date` | DATE |  | Y | 파생값 — 담긴 사진 taken_at의 최솟값 (ADR-030) |
 | `end_date` | DATE |  | Y | 파생값 — 담긴 사진 taken_at의 최댓값 |
 | `collaboration_status` | VARCHAR(10) |  | N | NONE / OPEN / CLOSED |
 | `origin_archive_id` | BIGINT | FK | Y | → archives. 복제 계보 (ADR-005) |
+| `layout_template` | JSONB |  | Y | 가져오기(ARCH-16)로 만든 빈 자리 안내. `[{sortOrder, layout}]`, 그 외엔 NULL (ADR-057) |
 
 ## `archive_items` · 배치된 사진 한 장
 
@@ -217,6 +218,17 @@
 | `sort_order` | SMALLINT |  | N |  |
 | `layout` | JSONB |  | N | {x, y, width, height, rotation} — 캔버스 폭 기준 비율 |
 | `caption` | VARCHAR(300) |  | Y | 사진에 붙인 짧은 글 (ADR-029) |
+
+## `archive_decorations` · 붙인 스티커·깃발 한 개 (ADR-072)
+
+| 컬럼 | 타입 | 키 | NULL | 비고 |
+|---|---|---|---|---|
+| `id` | BIGSERIAL | PK | N |  |
+| `archive_id` | BIGINT | FK | N | → archives. ON DELETE CASCADE |
+| `sticker_key` | VARCHAR(40) |  | N | 앱 내장 스티커 그림의 키. `^(st|flag)_[a-z]{2,30}$` 형식만 검사, 목록은 서버에 고정하지 않음 |
+| `layout` | JSONB |  | N | {x, y, width, height, rotation} — `archive_items.layout`과 같은 좌표계(캔버스 폭 기준 비율) |
+| `z_order` | SMALLINT |  | N | 스티커끼리의 앞뒤 순서. 항상 사진 위에 그린다 |
+| `created_by` | BIGINT | FK | N | → users. 공동 편집에서 누가 붙였는지 표시용 |
 
 ## `archive_collaborators` · 공동 편집자
 
@@ -244,6 +256,8 @@
 | `like_count` | INT |  | N | 인기 피드 정렬용 비정규화 (ADR-044) |
 | `comment_count` | INT |  | N | 대댓글 포함 |
 | `status` | VARCHAR(10) |  | N | ACTIVE / DELETED |
+| `deleted_by_admin_id` | BIGINT | FK | Y | → admins. 관리자 강제 삭제일 때만 채움. 작성자 본인 삭제(COMM-06)면 NULL (ADR-064) |
+| `delete_reason` | VARCHAR(200) |  | Y | 관리자 강제 삭제 사유 (ADMIN-06, ADR-064) |
 | `CHECK 제약` | — | - |  | 걸지 말 것 — SET NULL과 충돌해 삭제가 실패함 (ADR-002) |
 | `INDEX(status, created_at)` | — | IDX |  | 최신 피드 |
 | `INDEX(status, created_at, like_count)` | — | IDX |  | 인기 피드 (최근 30일) |
@@ -274,6 +288,8 @@
 | `parent_comment_id` | BIGINT | FK | Y | → comments. 대댓글이면 채움. 1단계까지만 |
 | `content` | TEXT |  | Y | 삭제되면 NULL (자리는 남김, ADR-007) |
 | `status` | VARCHAR(10) |  | N | ACTIVE / DELETED |
+| `deleted_by_admin_id` | BIGINT | FK | Y | → admins. 관리자 강제 삭제일 때만 채움(대댓글도 같은 테이블). 작성자 본인 삭제(COMM-13·16)면 NULL (ADR-064) |
+| `delete_reason` | VARCHAR(200) |  | Y | 관리자 강제 삭제 사유 (ADMIN-07·08, ADR-064) |
 
 ## `reports` · 접수된 신고
 
