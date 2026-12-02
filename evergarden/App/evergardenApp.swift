@@ -15,11 +15,16 @@ struct evergardenApp: App {
 
     init() {
         EGFont.registerAll()
+        KakaoLoginService.configure()
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // 카카오톡에서 로그인하고 돌아올 때 들어오는 주소 (kakao{앱 키}://oauth)
+                .onOpenURL { url in
+                    KakaoLoginService.handleOpenURL(url)
+                }
         }
     }
 }
