@@ -12,6 +12,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 struct evergardenApp: App {
     // 2. 위에서 만든 설정을 앱 전체에 연결해 줍니다.
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @State private var appSession = AppSession()
 
     init() {
         EGFont.registerAll()
@@ -20,7 +21,8 @@ struct evergardenApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environment(appSession)
                 // 카카오톡에서 로그인하고 돌아올 때 들어오는 주소 (kakao{앱 키}://oauth)
                 .onOpenURL { url in
                     KakaoLoginService.handleOpenURL(url)
