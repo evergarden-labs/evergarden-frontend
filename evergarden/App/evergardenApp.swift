@@ -12,7 +12,11 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 struct evergardenApp: App {
     // 2. 위에서 만든 설정을 앱 전체에 연결해 줍니다.
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    
+
+    init() {
+        EGFont.registerAll()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
