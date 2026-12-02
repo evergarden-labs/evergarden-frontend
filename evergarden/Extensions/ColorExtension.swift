@@ -14,6 +14,8 @@ extension Color {
         )
     }
     
+    // ⚠️ 이전 시안 색. 새 디자인 토큰은 DesignSystem/EGColor.swift의 `Color.EG`를 씁니다.
+    //    화면을 새 디자인으로 옮기면서 아래 색을 쓰는 곳이 없어지면 지웁니다.
     static let egBase = Color(hex: "#FDFBF7")
     static let egMain = Color(hex: "#62974F")
     static let egPoint = Color(hex: "#F197A9")
