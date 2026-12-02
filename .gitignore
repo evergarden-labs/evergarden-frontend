@@ -1,0 +1,41 @@
+# macOS
+.DS_Store
+
+# Xcode 개인 설정 (사람마다 다름)
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+
+# Xcode 빌드 결과
+build/
+DerivedData/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+# Package.resolved는 버전 고정을 위해 커밋합니다
+
+# CocoaPods / Carthage (쓰게 되면)
+Pods/
+Carthage/Build/
+
+# fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# IDE
+.idea/
+.vscode/
+
+# 비밀 값
+*.xcconfig.local
+Secrets.xcconfig
+.env
