@@ -20,8 +20,11 @@ struct RootView: View {
                 LoginView()
                     .transition(.opacity)
 
-            case .signedIn:
-                // TODO: needsOnboarding이면 온보딩 화면 (다음 단계)
+            case .signedIn(needsOnboarding: true):
+                OnboardingView()
+                    .transition(.opacity)
+
+            case .signedIn(needsOnboarding: false):
                 ContentView()
                     .transition(.opacity)
             }
