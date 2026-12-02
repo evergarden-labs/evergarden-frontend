@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  자동 생성 Info.plist(GENERATE_INFOPLIST_FILE)에 합쳐지는 추가 항목.
+  빌드 설정(INFOPLIST_KEY_*)으로 넣을 수 없는 값만 여기 둡니다.
+  $(…) 값은 Config/App.xcconfig · Secrets.xcconfig에서 채워집니다.
+-->
+<plist version="1.0">
+<dict>
+	<!-- 앱 코드에서 읽는 카카오 네이티브 앱 키 (AppSecrets.kakaoNativeAppKey) -->
+	<key>KakaoNativeAppKey</key>
+	<string>$(KAKAO_NATIVE_APP_KEY)</string>
+
+	<!-- 카카오 로그인 후 앱으로 돌아오는 주소: kakao{네이티브 앱 키}://oauth -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>kakao</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kakao$(KAKAO_NATIVE_APP_KEY)</string>
+			</array>
+		</dict>
+	</array>
+
+	<!-- 카카오톡 앱이 설치돼 있는지 확인하고 카카오톡으로 로그인하기 위해 필요 -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>kakaokompassauth</string>
+		<string>kakaolink</string>
+		<string>kakaoplus</string>
+	</array>
+</dict>
+</plist>
