@@ -26,6 +26,26 @@ enum GardenTab: String, CaseIterable {
         case .myMenu: return "pixel_icon_mymenu"
         }
     }
+
+    /// 하단 탭에 보이는 글자 (디자인 기준, 6칸에 맞게 짧게)
+    var label: String {
+        switch self {
+        case .timeCapsule: return "CAPSULE"
+        default: return rawValue
+        }
+    }
+
+    /// VoiceOver가 읽는 이름
+    var accessibilityName: String {
+        switch self {
+        case .garden: return "정원"
+        case .archive: return "아카이브"
+        case .planner: return "플래너"
+        case .timeCapsule: return "타임캡슐"
+        case .community: return "커뮤니티"
+        case .myMenu: return "마이 메뉴"
+        }
+    }
 }
 
 // 2. 정원에 배치될 식물 데이터 모델
