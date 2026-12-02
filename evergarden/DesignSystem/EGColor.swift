@@ -40,6 +40,11 @@ extension Color {
         static let lineMuted = Color(hex: "#DCCBB8")
         /// 목록 구분선
         static let divider = Color(hex: "#EADCCB")
+        /// 추천 칩의 점선 테두리
+        static let lineDashed = Color(hex: "#A88E76")
+
+        /// 입력칸 안내 글자 (placeholder)
+        static let textPlaceholder = Color(hex: "#8C7360")
 
         // MARK: 버튼 (역할별 바탕색)
         /// 주요 (분홍)
