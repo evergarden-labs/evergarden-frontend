@@ -8,7 +8,7 @@
 //
 import Foundation
 
-struct APIErrorCode: RawRepresentable, Hashable, Sendable, Decodable, CustomStringConvertible {
+nonisolated struct APIErrorCode: RawRepresentable, Hashable, Sendable, Decodable, CustomStringConvertible {
     let rawValue: String
     init(rawValue: String) { self.rawValue = rawValue }
     init(_ rawValue: String) { self.rawValue = rawValue }

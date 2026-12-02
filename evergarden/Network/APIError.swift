@@ -12,7 +12,7 @@
 import Foundation
 
 /// 서버가 보낸 오류 본문 (`error` 안쪽)
-struct ServerError: Decodable, Equatable, Sendable {
+nonisolated struct ServerError: Decodable, Equatable, Sendable {
     let code: APIErrorCode
     let message: String
     let details: JSONValue?
@@ -38,11 +38,11 @@ struct ServerError: Decodable, Equatable, Sendable {
 }
 
 /// 오류 봉투 전체 `{ "error": ... }`
-struct ServerErrorEnvelope: Decodable, Sendable {
+nonisolated struct ServerErrorEnvelope: Decodable, Sendable {
     let error: ServerError
 }
 
-enum APIError: Error, Sendable {
+nonisolated enum APIError: Error, Sendable {
     /// 서버가 오류 봉투로 답함 (400 · 401 · 403 · 404 · 409 · 500 · 503)
     case server(status: Int, error: ServerError)
     /// 서버에 닿지 못함 — 오프라인, 시간 초과, 연결 실패 (COMMON-07, 앱에서 판단)
@@ -57,7 +57,7 @@ enum APIError: Error, Sendable {
 
 // MARK: - 화면에서 쓰기 편하게
 
-extension APIError {
+nonisolated extension APIError {
     /// 화면을 어떻게 바꿀지 고르는 분류 (디자인 '공통 오류 · 빈 화면')
     enum Kind: Equatable, Sendable {
         /// 인터넷 연결 끊김 → 전체 화면 '다시 시도', 작성 중인 글은 지우지 않음
@@ -132,11 +132,11 @@ extension APIError {
     }
 }
 
-extension APIError: LocalizedError {
+nonisolated extension APIError: LocalizedError {
     var errorDescription: String? { userMessage }
 }
 
-extension APIError: CustomDebugStringConvertible {
+nonisolated extension APIError: CustomDebugStringConvertible {
     var debugDescription: String {
         switch self {
         case .server(let status, let error): return "APIError.server(\(status), \(error.code): \(error.message))"
