@@ -16,7 +16,7 @@ struct ContentView: View {
                     ArchiveView()
                     
                 case .planner:
-                    PlannerView()
+                    PlannerListView()
                         
                 case .timeCapsule:
                     TimeCapsuleView()
