@@ -137,10 +137,17 @@ struct MyPageView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, -4)
 
-            // 프로필 수정 (MY-02)은 마이페이지 2단계에서 연결해요
-            Button("프로필 수정") {}
-                .buttonStyle(SmallPillButtonStyle())
-                .padding(.bottom, 4)
+            // 프로필 수정 (MY-02). 저장하면 기록 현황까지 새로 받아요
+            NavigationLink {
+                ProfileEditView(profile: profile, signInLabel: model.signInLabel) { _ in
+                    model.transientMessage = "프로필을 바꿨어요"
+                    Task { await model.load() }
+                }
+            } label: {
+                Text("프로필 수정")
+            }
+            .buttonStyle(SmallPillButtonStyle())
+            .padding(.bottom, 4)
         }
     }
 
