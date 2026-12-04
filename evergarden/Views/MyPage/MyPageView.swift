@@ -198,6 +198,8 @@ struct MyPageView: View {
 struct MyProfileImage: View {
     let url: URL?
     var size: CGFloat = 88
+    /// 테두리 두께 (커뮤니티 글쓴이처럼 작게 쓸 때는 2)
+    var lineWidth: CGFloat = 3
 
     var body: some View {
         ZStack {
@@ -216,7 +218,7 @@ struct MyProfileImage: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.EG.outline, lineWidth: 3))
+        .overlay(Circle().strokeBorder(Color.EG.outline, lineWidth: lineWidth))
         .accessibilityLabel("프로필 이미지")
     }
 

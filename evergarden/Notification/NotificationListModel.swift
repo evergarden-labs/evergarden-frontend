@@ -255,15 +255,7 @@ enum InviteState: Equatable {
 extension AppNotification {
     /// "방금 전" · "5분 전" · "2시간 전" · "어제" · "6월 10일" · "2025.12.24"
     func ago(now: Date = .now) -> String {
-        let seconds = now.timeIntervalSince(createdAt)
-        if seconds < 60 { return "방금 전" }
-        if seconds < 3600 { return "\(Int(seconds / 60))분 전" }
-        let calendar = Calendar.current
-        if calendar.isDateInToday(createdAt) { return "\(Int(seconds / 3600))시간 전" }
-        if calendar.isDateInYesterday(createdAt) { return "어제" }
-        let sameYear = calendar.component(.year, from: createdAt) == calendar.component(.year, from: now)
-        return createdAt.formatted(.dateTime.locale(Locale(identifier: "ko_KR"))
-            .year(sameYear ? .omitted : .defaultDigits).month(.defaultDigits).day())
+        createdAt.egRelative(now: now)
     }
 }
 
