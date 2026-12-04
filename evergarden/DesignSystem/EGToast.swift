@@ -106,8 +106,12 @@ private struct EGToastView: View {
         .padding(.leading, 16)
         .padding(.trailing, toast.actionTitle == nil ? 16 : 12)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.EG.toast))
-        .shadow(color: Color.EG.softShadow, radius: 10, y: 6)
+        // 그림자는 배경 모양에만 (전체에 주면 글자·버튼마다 그림자가 번짐)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.EG.toast)
+                .shadow(color: Color.EG.softShadow, radius: 10, y: 6)
+        )
     }
 }
 

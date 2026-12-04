@@ -18,6 +18,8 @@ import Foundation
 extension Notification.Name {
     /// 다시 로그인해야 함 (리프레시 토큰 만료·폐기, 토큰 변조 등). 메인 스레드에서 보냅니다.
     static let egSessionExpired = Notification.Name("egSessionExpired")
+    /// 쓰는 도중 계정이 차단·탈퇴됨. `object`는 서버 오류(ServerError). 메인 스레드에서 보냅니다.
+    static let egAccountRestricted = Notification.Name("egAccountRestricted")
 }
 
 actor AuthSession: RequestAuthenticator {
@@ -111,6 +113,16 @@ actor AuthSession: RequestAuthenticator {
 
     func sessionDidExpire() async {
         await expire()
+    }
+
+    func accountDidBecomeRestricted(_ error: ServerError) async {
+        // 차단·탈퇴된 계정의 토큰은 더 쓸 수 없으므로 지움. 여러 요청이 동시에 403을 받아도 알림은 한 번만
+        let wasSignedIn = currentTokens() != nil
+        signOut()
+        guard wasSignedIn else { return }
+        await MainActor.run {
+            NotificationCenter.default.post(name: .egAccountRestricted, object: error)
+        }
     }
 
     // MARK: - 내부

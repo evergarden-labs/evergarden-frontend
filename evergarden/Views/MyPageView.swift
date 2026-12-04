@@ -13,7 +13,10 @@ struct MyPageView: View {
     
     // 프로필 수정 시트 제어 변수
     @State private var isShowingEditProfile = false
-    
+
+    @Environment(AppSession.self) private var appSession
+    @State private var isSigningOut = false
+
     var body: some View {
         ZStack {
             Color.egBase.ignoresSafeArea()
@@ -96,7 +99,25 @@ struct MyPageView: View {
                 .cornerRadius(20)
                 .shadow(color: .black.opacity(0.05), radius: 5, y: 3)
                 .padding(.horizontal, 20)
-                
+
+                // 로그아웃 (AUTH-03)
+                // TODO: 마이페이지를 새 디자인으로 바꿀 때 시안의 메뉴 목록('로그아웃' 줄)으로 옮깁니다
+                Button {
+                    Task {
+                        isSigningOut = true
+                        await appSession.signOut()
+                        isSigningOut = false
+                    }
+                } label: {
+                    if isSigningOut {
+                        ProgressView().tint(Color.EG.textBody)
+                    } else {
+                        Text("로그아웃")
+                    }
+                }
+                .buttonStyle(.eg(.secondary, size: .small))
+                .disabled(isSigningOut)
+
                 Spacer()
             }
         }
@@ -275,4 +296,5 @@ struct EditProfileView: View {
 
 #Preview {
     MyPageView()
+        .environment(AppSession())
 }

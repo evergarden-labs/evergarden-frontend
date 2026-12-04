@@ -17,15 +17,19 @@ struct evergardenApp: App {
     init() {
         EGFont.registerAll()
         KakaoLoginService.configure()
+        NaverLoginService.configure()
+        GoogleLoginService.configure()
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(appSession)
-                // 카카오톡에서 로그인하고 돌아올 때 들어오는 주소 (kakao{앱 키}://oauth)
+                // 카카오톡·네이버 앱·구글 로그인에서 돌아올 때 들어오는 주소
                 .onOpenURL { url in
-                    KakaoLoginService.handleOpenURL(url)
+                    if KakaoLoginService.handleOpenURL(url) { return }
+                    if NaverLoginService.handleOpenURL(url) { return }
+                    GoogleLoginService.handleOpenURL(url)
                 }
         }
     }

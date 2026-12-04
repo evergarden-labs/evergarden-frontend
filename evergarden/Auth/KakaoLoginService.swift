@@ -6,11 +6,16 @@
 //  서버는 이 토큰의 app_id가 우리 카카오 앱인지 확인합니다 (ADR-062, 백엔드 KAKAO_APP_ID).
 //
 //  흐름:
-//  1. 카카오톡으로 로그인 시도
-//  2. 카카오톡이 없거나 열 수 없으면(NotSupported) → 카카오계정(웹)으로 로그인
+//  1. 카카오톡이 설치돼 있으면 카카오톡으로 로그인
+//  2. 없으면(또는 열기 실패 NotSupported) → 카카오계정(웹)으로 로그인
 //  3. 사용자가 취소하면 SocialLoginError.cancelled
 //
+//  ⚠️ 설치 여부를 먼저 확인하는 이유: SDK는 카카오톡을 유니버설 링크(https)로 여는데,
+//     카카오톡이 없어도 이 링크는 '열기 성공'이 되어 사파리에 "카카오톡을 설치하세요" 페이지가 뜨고
+//     오류가 오지 않습니다. 그래서 NotSupported만 기다리면 계정 로그인으로 넘어가지 못합니다.
+//
 import Foundation
+import UIKit
 #if canImport(KakaoSDKUser)
 import KakaoSDKAuth
 import KakaoSDKCommon
@@ -48,10 +53,13 @@ enum KakaoLoginService {
         #if canImport(KakaoSDKUser)
         guard isConfigured else { throw SocialLoginError.notConfigured(.kakao) }
         do {
+            guard isKakaoTalkInstalled else {
+                return try await loginWithKakaoAccount()
+            }
             do {
                 return try await loginWithKakaoTalk()
             } catch let error as SdkError where error.isClientFailure(.NotSupported) {
-                // 카카오톡 미설치·실행 실패 → 카카오계정 로그인
+                // 설치돼 있지만 실행에 실패 → 카카오계정 로그인
                 return try await loginWithKakaoAccount()
             }
         } catch let error as SdkError where error.isClientFailure(.Cancelled) {
@@ -59,6 +67,9 @@ enum KakaoLoginService {
         } catch let error as SocialLoginError {
             throw error
         } catch {
+            #if DEBUG
+            logFailure(error)
+            #endif
             throw SocialLoginError.failed(.kakao, String(describing: error))
         }
         #else
@@ -80,6 +91,12 @@ enum KakaoLoginService {
 
     private static var isConfigured = false
 
+    /// 카카오톡 앱이 설치돼 있는지. Info.plist LSApplicationQueriesSchemes에 kakaokompassauth가 있어야 함
+    private static var isKakaoTalkInstalled: Bool {
+        guard let url = URL(string: "kakaokompassauth://authorize") else { return false }
+        return UIApplication.shared.canOpenURL(url)
+    }
+
     #if canImport(KakaoSDKUser)
     private static func loginWithKakaoTalk() async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
@@ -96,6 +113,28 @@ enum KakaoLoginService {
             }
         }
     }
+
+    #if DEBUG
+    /// 카카오 SDK 오류를 종류별로 자세히 찍음 (Xcode 콘솔에서 원인 확인용)
+    private static func logFailure(_ error: Error) {
+        guard let sdkError = error as? SdkError else {
+            print("🥀 [Kakao] 로그인 실패 (SDK 오류 아님): \(error)")
+            return
+        }
+        if sdkError.isClientFailed {
+            let (reason, message) = sdkError.getClientError()
+            print("🥀 [Kakao] ClientFailed reason=\(reason) message=\(message ?? "-")")
+        } else if sdkError.isAuthFailed {
+            let (reason, info) = sdkError.getAuthError()
+            print("🥀 [Kakao] AuthFailed reason=\(reason) error=\(info?.error.rawValue ?? "-") description=\(info?.errorDescription ?? "-")")
+        } else if sdkError.isApiFailed {
+            let (reason, info) = sdkError.getApiError()
+            print("🥀 [Kakao] ApiFailed reason=\(reason) code=\(info?.code.rawValue ?? 0) msg=\(info?.msg ?? "-")")
+        } else {
+            print("🥀 [Kakao] 로그인 실패: \(sdkError)")
+        }
+    }
+    #endif
 
     private static func result(_ token: OAuthToken?, _ error: Error?) -> Result<String, Error> {
         if let error { return .failure(error) }
