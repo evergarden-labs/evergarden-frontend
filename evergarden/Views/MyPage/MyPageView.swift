@@ -5,7 +5,7 @@
 //  마이페이지 (MY-01) — 디자인 캔버스 '마이페이지'
 //  위: 정원 그림 + 종 버튼(알림 · 안 읽은 개수) → 프로필(사진 · 닉네임 · 로그인 방식 · 프로필 수정)
 //  가운데: 기록 현황 카드 4개 (기록 · 정원 · 커뮤니티 · 타임캡슐). 타임캡슐 카드는 CAPSULE 탭으로
-//  아래: 메뉴 (알림 설정 · 로그아웃)
+//  아래: 메뉴 (알림 설정 · 로그아웃 · 회원 탈퇴)
 //
 //  ⚠️ 시안의 '내 게시물' · '좋아요한 게시물'은 커뮤니티 단계에서, '회원 탈퇴'는 마이페이지 3단계에서 넣어요
 //
@@ -60,7 +60,7 @@ struct MyPageView: View {
                 MyStatsGrid(stats: profile.stats, onCapsule: { selectTab(.timeCapsule) })
                     .padding(.horizontal, 20)
                     .padding(.top, 18)
-                menu
+                menu(profile)
                     .padding(.horizontal, 20)
                     .padding(.top, 18)
                     .padding(.bottom, 120) // 하단 탭 바에 가리지 않게
@@ -153,7 +153,7 @@ struct MyPageView: View {
 
     // MARK: - 메뉴
 
-    private var menu: some View {
+    private func menu(_ profile: MyProfile) -> some View {
         VStack(spacing: 0) {
             NavigationLink {
                 NotificationSettingsView()
@@ -175,6 +175,16 @@ struct MyPageView: View {
             }
             .buttonStyle(.plain)
             .disabled(isSigningOut)
+
+            Divider().overlay(Color(hex: "#EADCCB"))
+
+            // 회원 탈퇴 (AUTH-04). 30일 안에는 같은 소셜 계정으로 복구 (ADR-054)
+            NavigationLink {
+                WithdrawView(profile: profile)
+            } label: {
+                MenuRow(title: "회원 탈퇴", hint: "30일 안에 복구 가능", color: Color.EG.errorEmphasis)
+            }
+            .buttonStyle(.plain)
         }
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.lineSoft, lineWidth: 2))
@@ -319,6 +329,8 @@ private struct MyStatsGrid: View {
 
 private struct MenuRow: View {
     let title: String
+    /// 오른쪽 작은 안내 ("30일 안에 복구 가능")
+    var hint: String? = nil
     var isLoading = false
     var showsChevron = true
     var color: Color = Color.EG.textBody
@@ -329,6 +341,11 @@ private struct MenuRow: View {
                 .font(.egBody(15, .medium))
                 .foregroundStyle(color)
             Spacer()
+            if let hint {
+                Text(hint)
+                    .font(.egBody(12))
+                    .foregroundStyle(Color.EG.textSecondary)
+            }
             if isLoading {
                 ProgressView().tint(Color.EG.textSecondary)
             } else if showsChevron {

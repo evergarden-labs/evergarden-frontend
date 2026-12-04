@@ -47,6 +47,12 @@ nonisolated extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta 
     static func logout() -> Self {
         .post("/auth/logout")
     }
+
+    /// 회원 탈퇴 (AUTH-04). 서버가 계정을 탈퇴 상태로 바꾸고 리프레시 토큰을 모두 폐기해요.
+    /// 30일 안에는 같은 소셜 계정으로 복구할 수 있어요 (ADR-054)
+    static func withdrawMe() -> Self {
+        .delete("/users/me")
+    }
 }
 
 // MARK: - 오류 details 모양
