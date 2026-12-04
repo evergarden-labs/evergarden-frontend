@@ -109,6 +109,24 @@ final class ArchiveDetailModel {
         apply(detail)
     }
 
+    /// 스티커 붙이기 · 바꾸기 결과를 넣거나 바꿔 끼움 (zOrder 순서 유지)
+    func upsertDecoration(_ decoration: ArchiveDecoration) {
+        guard var detail else { return }
+        if let index = detail.decorations.firstIndex(where: { $0.decorationId == decoration.decorationId }) {
+            detail.decorations[index] = decoration
+        } else {
+            detail.decorations.append(decoration)
+        }
+        detail.decorations.sort { $0.zOrder < $1.zOrder }
+        apply(detail)
+    }
+
+    func removeDecoration(id: Int64) {
+        guard var detail else { return }
+        detail.decorations.removeAll { $0.decorationId == id }
+        apply(detail)
+    }
+
     // MARK: - 사진 넣기
 
     func addMedia(_ items: [PhotosPickerItem]) async {

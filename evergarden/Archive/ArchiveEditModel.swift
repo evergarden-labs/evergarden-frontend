@@ -6,6 +6,8 @@
 //  - 폴라로이드 · 스크랩북: 끌어서 옮기기 · 모서리로 크기 · 손잡이로 회전 → 손을 떼면 그 한 건만 저장(PATCH)
 //  - 책 · 앨범: 정해진 칸이라 순서만 바꿔요 → 읽는 순서대로 다시 채워 통째로 저장(PUT)
 //  - 캡션 · 대표 사진 · 빼기 · 다른 쪽으로 옮기기 · 자동 배치(촬영 순서대로 다시 놓기, 미리 보고 적용)
+//  - 스티커(ARCH-19 · ARCH-20): 서랍에서 골라 지금 쪽 가운데에 붙이고, 끌어서 옮기기 · 크기 · 회전 · 맨 앞 · 떼기
+//    테마와 상관없이 사진 위에 자유롭게 놓여요. 손을 떼면 그 한 개만 저장(PATCH)
 //
 //  서버 기본 배치(layout 없이 담긴 사진)는 앱이 디자인 자리에 '그려만' 두고 있어서(ArchivePaging),
 //  처음 하나를 고칠 때 보이는 그대로 모든 항목의 쪽 · 자리를 한 번 저장해요(ensurePlaced).
@@ -31,6 +33,12 @@ final class ArchiveEditModel {
     private(set) var preview: [ArchiveItem]?
     /// 끄는 중인 배치. 손을 떼면 저장하고 지워요
     var live: [Int64: ArchiveLayout] = [:]
+    /// 고른 스티커 — 사진과 스티커는 한 번에 하나만 골라요
+    private(set) var selectedStickerId: Int64?
+    /// 끄는 중인 스티커 배치
+    var liveSticker: [Int64: ArchiveLayout] = [:]
+    /// 스티커 서랍
+    var showsStickerDrawer = false
 
     @ObservationIgnored private let client: APIClient
 
@@ -79,7 +87,46 @@ final class ArchiveEditModel {
     func select(_ item: ArchiveItem?) {
         guard !isPreviewing else { return }
         selectedId = item?.itemId
+        if item != nil {
+            selectedStickerId = nil
+            showsStickerDrawer = false
+        }
     }
+
+    /// 빈 곳을 누르면 — 사진 · 스티커 고른 것 모두 풀기
+    func clearSelection() {
+        selectedId = nil
+        selectedStickerId = nil
+    }
+
+    var selectedSticker: ArchiveDecoration? {
+        guard let selectedStickerId, !isPreviewing else { return nil }
+        return archive.detail?.decorations.first { $0.decorationId == selectedStickerId }
+    }
+
+    func selectSticker(_ decoration: ArchiveDecoration?) {
+        guard !isPreviewing else { return }
+        selectedStickerId = decoration?.decorationId
+        if decoration != nil {
+            selectedId = nil
+            showsStickerDrawer = false
+        }
+    }
+
+    func toggleStickerDrawer() {
+        guard !isPreviewing else { return }
+        showsStickerDrawer.toggle()
+        if showsStickerDrawer {
+            selectedId = nil
+            selectedStickerId = nil
+        }
+    }
+
+    func stickerLayout(of decoration: ArchiveDecoration) -> ArchiveLayout {
+        liveSticker[decoration.decorationId] ?? decoration.layout
+    }
+
+    var canAddSticker: Bool { (archive.detail?.decorations.count ?? 0) < ArchiveLayoutLimit.maxStickers }
 
     // MARK: - 자유 배치 (폴라로이드 · 스크랩북)
 
@@ -168,6 +215,57 @@ final class ArchiveEditModel {
         }
     }
 
+    // MARK: - 스티커
+
+    /// 지금 쪽 가운데에 붙이고 바로 골라 둬요
+    func addSticker(_ sticker: ArchiveSticker) async {
+        guard canAddSticker else {
+            archive.transientMessage = "스티커는 한 아카이브에 \(ArchiveLayoutLimit.maxStickers)개까지 붙일 수 있어요."
+            return
+        }
+        showsStickerDrawer = false
+        let layout = ArchiveStickerSize.initialLayout(for: sticker, page: min(archive.currentPage, ArchiveLayoutLimit.maxPage))
+        await perform {
+            let added = try await client.data(.addArchiveDecoration(archiveId: archive.archiveId,
+                                                                    stickerKey: sticker.stickerKey, layout: layout))
+            archive.upsertDecoration(added)
+            selectSticker(added)
+        }
+    }
+
+    /// 손을 뗐을 때 — 그 한 개만 저장
+    func commitSticker(_ decoration: ArchiveDecoration, _ layout: ArchiveLayout) async {
+        liveSticker[decoration.decorationId] = layout
+        var next = layout
+        next.page = decoration.layout.page ?? archive.currentPage
+        await perform {
+            archive.upsertDecoration(try await client.data(.updateArchiveDecoration(
+                archiveId: archive.archiveId, decorationId: decoration.decorationId,
+                ArchiveDecorationUpdateBody(layout: next))))
+        }
+        liveSticker[decoration.decorationId] = nil
+    }
+
+    /// 다른 스티커보다 위로
+    func stickerToFront(_ decoration: ArchiveDecoration) async {
+        let top = archive.detail?.decorations.map(\.zOrder).max() ?? 0
+        guard decoration.zOrder < top || archive.detail?.decorations.filter({ $0.zOrder == top }).count ?? 0 > 1 else { return }
+        await perform {
+            archive.upsertDecoration(try await client.data(.updateArchiveDecoration(
+                archiveId: archive.archiveId, decorationId: decoration.decorationId,
+                ArchiveDecorationUpdateBody(zOrder: top + 1))))
+        }
+    }
+
+    func removeSticker(_ decoration: ArchiveDecoration) async {
+        if selectedStickerId == decoration.decorationId { selectedStickerId = nil }
+        await perform {
+            _ = try await client.data(.removeArchiveDecoration(archiveId: archive.archiveId,
+                                                                decorationId: decoration.decorationId))
+            archive.removeDecoration(id: decoration.decorationId)
+        }
+    }
+
     // MARK: - 자동 배치
 
     /// 촬영 순서대로 테마 장수 · 디자인 자리에 다시 놓은 모습을 미리 보여 줘요
@@ -181,6 +279,8 @@ final class ArchiveEditModel {
             }
         }.map(\.element)
         selectedId = nil
+        selectedStickerId = nil
+        showsStickerDrawer = false
         preview = repacked(list)
         archive.currentPage = 0
     }
@@ -261,4 +361,26 @@ nonisolated enum ArchiveLayoutLimit {
     /// 자유 배치에서 사진 폭(쪽 폭 대비) 최소 · 최대
     static let minWidth = 0.15
     static let maxWidth = 0.9
+    /// 한 아카이브에 붙일 수 있는 스티커 수 (서버 MAX_DECORATIONS_PER_ARCHIVE)
+    static let maxStickers = 100
+}
+
+/// 스티커 크기 — 디자인에서 긴 변 34pt(쪽 폭 362 기준)로 붙여요
+nonisolated enum ArchiveStickerSize {
+    static let initialSide: Double = 34
+    /// 긴 변이 쪽 폭에서 차지하는 비율 최소 · 최대
+    static let minSide = 0.05
+    static let maxSide = 0.5
+
+    /// 지금 쪽 가운데, 그림 비율 그대로
+    static func initialLayout(for sticker: ArchiveSticker, page: Int) -> ArchiveLayout {
+        let natural = sticker.naturalSize
+        let longest = max(natural.width, natural.height)
+        let width = initialSide * natural.width / longest / ArchivePaging.designWidth
+        let height = initialSide * natural.height / longest / (ArchivePaging.designWidth / ArchivePaging.pageAspect)
+        return ArchiveLayout(x: rounded(0.5 - width / 2), y: rounded(0.5 - height / 2),
+                             width: rounded(width), height: rounded(height), rotation: 0, page: page)
+    }
+
+    static func rounded(_ value: Double) -> Double { (value * 1000).rounded() / 1000 }
 }

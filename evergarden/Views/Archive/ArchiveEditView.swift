@@ -8,7 +8,8 @@
 //        책 · 앨범은 칸을 눌러 고르고 앞 · 뒤로 순서만 바꿔요
 //  - 고른 사진 도구: 캡션(300자) · ☆ 대표 · 쪽/순서 옮기기 · 맨 앞 · 빼기
 //  - 아래: 사진 · 영상 넣기 · 자동 배치(미리 보고 적용)
-//  - 스티커(8단계) · 함께 편집(10단계)은 아직 없어요
+//  - 스티커: 서랍에서 골라 붙이고, 끌어서 옮기기 · 크기 · 회전 · 맨 앞 · 떼기 (모든 테마에서 사진 위)
+//  - 함께 편집(10단계)은 아직 없어요
 //
 import PhotosUI
 import SwiftUI
@@ -49,6 +50,10 @@ struct ArchiveEditView: View {
                 .padding(.vertical, 8)
             if editor.selected != nil {
                 tools
+            } else if editor.selectedSticker != nil {
+                stickerTools
+            } else if editor.showsStickerDrawer {
+                stickerDrawer
             }
             bottomBar
         }
@@ -65,6 +70,8 @@ struct ArchiveEditView: View {
         }
         .animation(.easeOut(duration: 0.2), value: showUploadCard)
         .animation(.easeOut(duration: 0.2), value: editor.selectedId)
+        .animation(.easeOut(duration: 0.2), value: editor.selectedStickerId)
+        .animation(.easeOut(duration: 0.2), value: editor.showsStickerDrawer)
         .egToast($toast)
         .egConfirm(isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
                    title: confirmRemove?.media.type == .video ? "이 영상을 아카이브에서 뺄까요?" : "이 사진을 아카이브에서 뺄까요?",
@@ -141,19 +148,32 @@ struct ArchiveEditView: View {
 
     // MARK: - 쪽
 
-    @ViewBuilder
     private var canvas: some View {
         let page = editor.page
-        if editor.isFreeLayout, !editor.isPreviewing {
-            FreeLayoutCanvas(editor: editor, page: page, designKey: archive.designKey,
-                             onRemove: { confirmRemove = $0 })
-        } else {
-            ArchivePageView(page: page, pageCount: editor.pages.count, theme: editor.theme,
-                            designKey: archive.designKey, startDate: archive.detail?.startDate,
-                            selectedId: editor.selectedId,
-                            onOpen: { item in editor.select(editor.selectedId == item.itemId ? nil : item) })
-                .allowsHitTesting(!editor.isPreviewing)
+        return GeometryReader { proxy in
+            let size = proxy.size
+            ZStack(alignment: .topLeading) {
+                if editor.isFreeLayout, !editor.isPreviewing {
+                    FreeLayoutCanvas(editor: editor, page: page, designKey: archive.designKey, size: size,
+                                     onRemove: { confirmRemove = $0 })
+                } else {
+                    // 스티커는 위 층에서 따로 그리고 만져요
+                    ArchivePageView(page: page.withoutDecorations, pageCount: editor.pages.count, theme: editor.theme,
+                                    designKey: archive.designKey, startDate: archive.detail?.startDate,
+                                    selectedId: editor.selectedId,
+                                    onOpen: { item in editor.select(editor.selectedId == item.itemId ? nil : item) })
+                        .contentShape(Rectangle())
+                        .onTapGesture { editor.clearSelection() }
+                        .allowsHitTesting(!editor.isPreviewing)
+                }
+                StickerEditLayer(editor: editor, decorations: page.decorations, size: size)
+                    .allowsHitTesting(!editor.isPreviewing)
+                    .zIndex(2)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .coordinateSpace(.named(FreeItem.space))
         }
+        .aspectRatio(ArchivePaging.pageAspect, contentMode: .fit)
     }
 
     private var pageControls: some View {
@@ -170,7 +190,7 @@ struct ArchiveEditView: View {
 
     private func pageButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            editor.select(nil)
+            editor.clearSelection()
             withAnimation(.easeOut(duration: 0.2)) { action() }
         } label: {
             Text(symbol)
@@ -305,6 +325,131 @@ struct ArchiveEditView: View {
         .opacity(enabled ? 1 : 0.4)
     }
 
+    // MARK: - 스티커 서랍 · 고른 스티커 도구
+
+    private var stickerDrawer: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Text("스티커")
+                    .font(.egDisplay(18))
+                    .foregroundStyle(Color(hex: "#3B2A1E"))
+                Text("\(ArchiveSticker.allCases.count)종 · 새 스티커가 계속 추가돼요")
+                    .font(.egBody(12))
+                    .foregroundStyle(ink.opacity(0.75))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button { editor.toggleStickerDrawer() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundStyle(Color(hex: "#4A3426"))
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(Color(hex: "#FFFAF2")))
+                        .overlay(Circle().stroke(ink, lineWidth: 2))
+                        .background(Circle().fill(ink).offset(y: 3))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("스티커 닫기")
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                ForEach(ArchiveSticker.allCases) { sticker in
+                    Button { Task { await editor.addSticker(sticker) } } label: {
+                        VStack(spacing: 4) {
+                            PixelArt(sticker.imageName)
+                                .frame(width: sticker.naturalSize.width * 1.6, height: sticker.naturalSize.height * 1.6)
+                                .frame(height: 36)
+                            Text(sticker.name)
+                                .font(.egBody(11, .bold))
+                                .foregroundStyle(Color(hex: "#4A3426"))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: "#FFFAF2")))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: "#E2D3C1"), lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(sticker.name) 붙이기")
+                }
+            }
+            .disabled(editor.saveState == .saving)
+            Text("누르면 페이지 가운데에 붙어요. 끌어서 원하는 곳으로 옮기세요.")
+                .font(.egBody(12))
+                .foregroundStyle(ink.opacity(0.75))
+                .multilineTextAlignment(.center)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 18).fill(panel))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(ink, lineWidth: 2))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    @ViewBuilder
+    private var stickerTools: some View {
+        if let decoration = editor.selectedSticker, let sticker = decoration.sticker {
+            let busy = editor.saveState == .saving
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    PixelArt(sticker.imageName)
+                        .frame(width: sticker.naturalSize.width * 1.3, height: sticker.naturalSize.height * 1.3)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#FFFAF2")))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: "#E2D3C1"), lineWidth: 2))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(sticker.name) 스티커")
+                            .font(.egBody(14, .bold))
+                            .foregroundStyle(Color(hex: "#3B2A1E"))
+                        if let by = stickerAuthor(decoration) {
+                            Text(by)
+                                .font(.egBody(12))
+                                .foregroundStyle(ink.opacity(0.75))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    stickerButton("맨 앞으로", color: Color(hex: "#4A3426")) { await editor.stickerToFront(decoration) }
+                    stickerButton("떼기", color: Color(hex: "#B3261E")) { await editor.removeSticker(decoration) }
+                }
+                .disabled(busy)
+                Text("끌어서 옮기기 · 모서리로 크기 · 위 손잡이로 회전 · 사진과 달리 캡션은 없어요")
+                    .font(.egBody(12))
+                    .foregroundStyle(ink.opacity(0.75))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 18).fill(panel))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(ink, lineWidth: 2))
+            .padding(.horizontal, 14)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    /// 함께 만드는 아카이브에서 누가 붙였는지 — 함께하는 사람 목록에 있을 때만
+    private func stickerAuthor(_ decoration: ArchiveDecoration) -> String? {
+        guard let detail = archive.detail, detail.collaborationStatus != .none,
+              let member = detail.collaborators.first(where: { $0.userId == decoration.createdByUserId })
+        else { return nil }
+        return "\(member.nickname)님이 붙였어요"
+    }
+
+    private func stickerButton(_ title: String, color: Color, action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: {
+            Text(title)
+                .font(.egBody(13, .bold))
+                .foregroundStyle(color)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Capsule().fill(Color(hex: "#FFFAF2")))
+                .overlay(Capsule().stroke(ink, lineWidth: 2))
+                .background(Capsule().fill(ink).offset(y: 3))
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 아래 버튼
 
     @ViewBuilder
@@ -321,14 +466,25 @@ struct ArchiveEditView: View {
                              preferredItemEncoding: .current) {
                     Text("+ 사진·영상")
                 }
-                .buttonStyle(.eg(.primary, fullWidth: true))
+                .buttonStyle(.eg(.primary, size: .small, fullWidth: true))
                 .disabled(archive.upload.isRunning)
                 .accessibilityHint("한 번에 \(MediaLimit.batch)개까지 고를 수 있어요")
+                Button {
+                    saveCaption()
+                    editor.toggleStickerDrawer()
+                } label: {
+                    HStack(spacing: 4) {
+                        PixelArt(ArchiveSticker.heart.imageName).frame(width: 18, height: 15)
+                        Text("스티커")
+                    }
+                }
+                .buttonStyle(.eg(editor.showsStickerDrawer ? .confirm : .secondary, size: .small))
+                .accessibilityAddTraits(editor.showsStickerDrawer ? .isSelected : [])
                 Button("자동 배치") {
                     saveCaption()
                     editor.startAutoArrange()
                 }
-                .buttonStyle(.eg(.secondary))
+                .buttonStyle(.eg(.secondary, size: .small))
                 .disabled(archive.items.count < 2 || editor.saveState == .saving)
             }
         }
@@ -351,30 +507,193 @@ private struct FreeLayoutCanvas: View {
     let editor: ArchiveEditModel
     let page: ArchivePage
     let designKey: String
+    let size: CGSize
     var onRemove: (ArchiveItem) -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            let scale = size.width / ArchivePaging.designWidth
-            ZStack(alignment: .topLeading) {
-                ArchivePageView(page: page, pageCount: editor.pages.count, theme: editor.theme,
-                                designKey: designKey, startDate: nil, backgroundOnly: true, onOpen: { _ in })
-                    .contentShape(Rectangle())
-                    .onTapGesture { editor.select(nil) }
-                ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
-                    FreeItem(editor: editor, item: item, index: index, designKey: designKey,
-                             size: size, scale: scale, onRemove: onRemove)
-                        .zIndex(item.itemId == editor.selectedId ? 1 : 0)
-                }
-                StickerLayer(decorations: page.decorations, size: size)
-                    .allowsHitTesting(false)
-                    .zIndex(2)
+        let scale = size.width / ArchivePaging.designWidth
+        ZStack(alignment: .topLeading) {
+            ArchivePageView(page: page, pageCount: editor.pages.count, theme: editor.theme,
+                            designKey: designKey, startDate: nil, backgroundOnly: true, onOpen: { _ in })
+                .contentShape(Rectangle())
+                .onTapGesture { editor.clearSelection() }
+            ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
+                FreeItem(editor: editor, item: item, index: index, designKey: designKey,
+                         size: size, scale: scale, onRemove: onRemove)
+                    .zIndex(item.itemId == editor.selectedId ? 1 : 0)
             }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .coordinateSpace(.named(FreeItem.space))
         }
-        .aspectRatio(ArchivePaging.pageAspect, contentMode: .fit)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+}
+
+// MARK: - 스티커 층 (모든 테마)
+
+private struct StickerEditLayer: View {
+    let editor: ArchiveEditModel
+    let decorations: [ArchiveDecoration]
+    let size: CGSize
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // 빈 곳은 아래 쪽으로 통과 — 스티커만 만질 수 있어요
+            Color.clear.allowsHitTesting(false)
+            ForEach(decorations) { decoration in
+                if decoration.sticker != nil {
+                    FreeSticker(editor: editor, decoration: decoration, size: size)
+                        .zIndex(decoration.decorationId == editor.selectedStickerId ? 1 : 0)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+}
+
+private struct FreeSticker: View {
+    let editor: ArchiveEditModel
+    let decoration: ArchiveDecoration
+    let size: CGSize
+
+    @State private var start: ArchiveLayout?
+
+    private let blue = Color(hex: "#3E7CB1")
+    private var isSelected: Bool { editor.selectedStickerId == decoration.decorationId }
+
+    var body: some View {
+        let layout = editor.stickerLayout(of: decoration)
+        let width = layout.width * size.width
+        let height = layout.height * size.height
+        PixelArt(decoration.sticker?.imageName ?? "")
+            .frame(width: width, height: height)
+            .shadow(color: Color(hex: "#2E1D12").opacity(0.25), radius: 0, y: 2)
+            .contentShape(Rectangle().inset(by: -8))
+            .overlay {
+                if isSelected {
+                    Rectangle()
+                        .strokeBorder(blue, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                        .padding(-5)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .topLeading) { if isSelected { removeHandle } }
+            .overlay(alignment: .bottomTrailing) { if isSelected { resizeHandle(layout) } }
+            .overlay(alignment: .top) { if isSelected { rotateHandle(layout) } }
+            .onTapGesture { editor.selectSticker(isSelected ? nil : decoration) }
+            .gesture(moveGesture(layout))
+            .rotationEffect(.degrees(layout.rotation))
+            .offset(x: layout.x * size.width, y: layout.y * size.height)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(decoration.sticker?.name ?? "") 스티커")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { editor.selectSticker(decoration) }
+    }
+
+    private var removeHandle: some View {
+        Image(systemName: "xmark")
+            .font(.system(size: 10, weight: .heavy))
+            .foregroundStyle(.white)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(Color(hex: "#E07A72")))
+            .overlay(Circle().stroke(Color(hex: "#5A3E2B"), lineWidth: 2))
+            // 스티커가 작아서 손잡이 누르는 자리는 스티커 바깥에만 둬요
+            .frame(width: 34, height: 34, alignment: .bottomTrailing)
+            .contentShape(Rectangle())
+            .offset(x: -34, y: -34)
+            .onTapGesture { Task { await editor.removeSticker(decoration) } }
+            .accessibilityHidden(true)
+    }
+
+    private func resizeHandle(_ layout: ArchiveLayout) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(.white)
+            .frame(width: 14, height: 14)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(blue, lineWidth: 3))
+            .padding(4)
+            .frame(width: 34, height: 34, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .offset(x: 34, y: 34)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .named(FreeItem.space))
+                    .onChanged { value in
+                        let base = start ?? layout
+                        if start == nil { start = layout }
+                        let ratio = base.height / max(base.width, 0.001)
+                        let radians = -base.rotation * .pi / 180
+                        let dx = value.translation.width * cos(radians) - value.translation.height * sin(radians)
+                        var width = base.width + dx / size.width
+                        width = min(max(width, ArchiveStickerSize.minSide), ArchiveStickerSize.maxSide)
+                        var next = base
+                        next.width = width
+                        next.height = width * ratio
+                        editor.liveSticker[decoration.decorationId] = clamped(next)
+                    }
+                    .onEnded { _ in commit() }
+            )
+            .accessibilityHidden(true)
+    }
+
+    private func rotateHandle(_ layout: ArchiveLayout) -> some View {
+        VStack(spacing: 0) {
+            Circle()
+                .fill(.white)
+                .frame(width: 16, height: 16)
+                .overlay(Circle().stroke(blue, lineWidth: 3))
+            Rectangle().fill(blue).frame(width: 2, height: 12)
+        }
+        .frame(width: 40, height: 40, alignment: .top)
+        .contentShape(Rectangle())
+        .offset(y: -40)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .named(FreeItem.space))
+                .onChanged { value in
+                    let base = start ?? layout
+                    if start == nil { start = layout }
+                    let center = CGPoint(x: (base.x + base.width / 2) * size.width,
+                                         y: (base.y + base.height / 2) * size.height)
+                    var angle = atan2(value.location.y - center.y, value.location.x - center.x) * 180 / .pi + 90
+                    if angle > 180 { angle -= 360 }
+                    if abs(angle) < 4 { angle = 0 }
+                    var next = base
+                    next.rotation = (angle * 10).rounded() / 10
+                    editor.liveSticker[decoration.decorationId] = next
+                }
+                .onEnded { _ in commit() }
+        )
+        .accessibilityHidden(true)
+    }
+
+    private func moveGesture(_ layout: ArchiveLayout) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(FreeItem.space))
+            .onChanged { value in
+                if start == nil {
+                    start = layout
+                    editor.selectSticker(decoration)
+                }
+                guard let base = start else { return }
+                var next = base
+                next.x = base.x + value.translation.width / size.width
+                next.y = base.y + value.translation.height / size.height
+                editor.liveSticker[decoration.decorationId] = clamped(next)
+            }
+            .onEnded { _ in commit() }
+    }
+
+    /// 쪽 밖으로 나가지 않게 (서버는 0 ~ 1만 받아요)
+    private func clamped(_ layout: ArchiveLayout) -> ArchiveLayout {
+        var next = layout
+        next.width = min(next.width, 1)
+        next.height = min(next.height, 1)
+        next.x = ArchiveStickerSize.rounded(min(max(next.x, 0), 1 - next.width))
+        next.y = ArchiveStickerSize.rounded(min(max(next.y, 0), 1 - next.height))
+        next.width = ArchiveStickerSize.rounded(next.width)
+        next.height = ArchiveStickerSize.rounded(next.height)
+        return next
+    }
+
+    private func commit() {
+        start = nil
+        guard let layout = editor.liveSticker[decoration.decorationId] else { return }
+        Task { await editor.commitSticker(decoration, layout) }
     }
 }
 

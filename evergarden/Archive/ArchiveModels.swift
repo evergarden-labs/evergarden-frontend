@@ -313,8 +313,8 @@ nonisolated struct ArchiveDetail: Decodable, Hashable, Sendable, Identifiable {
     /// sortOrder 오름차순. 꾸미기에서 한 건 저장하면 그 항목만 바꿔 끼워요
     var items: [ArchiveItem]
     let collaborators: [Collaborator]
-    /// zOrder 오름차순
-    let decorations: [ArchiveDecoration]
+    /// zOrder 오름차순. 꾸미기에서 붙이기 · 옮기기 · 떼기 결과를 바꿔 끼워요
+    var decorations: [ArchiveDecoration]
     /// 복제해서 만든 아카이브면 원본 (ADR-005)
     let originArchiveId: Int64?
     /// 커뮤니티에서 가져온(ARCH-16) 아카이브의 빈 자리 안내 — 사진 없이 윤곽만 그려요. 그 외엔 nil (ADR-057)
