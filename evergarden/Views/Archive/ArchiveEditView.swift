@@ -9,7 +9,8 @@
 //  - 고른 사진 도구: 캡션(300자) · ☆ 대표 · 쪽/순서 옮기기 · 맨 앞 · 빼기
 //  - 아래: 사진 · 영상 넣기 · 자동 배치(미리 보고 적용)
 //  - 스티커: 서랍에서 골라 붙이고, 끌어서 옮기기 · 크기 · 회전 · 맨 앞 · 떼기 (모든 테마에서 사진 위)
-//  - 함께 편집(10단계)은 아직 없어요
+//  - 함께 편집: 머리띠에 지금 접속한 사람 · 함께 꾸미는 사람(초대) 버튼. 남이 내가 고른 사진을 바꾸면 알려요
+//    공동 편집이 끝나면(내가 끝내든 알림으로 받든) 꾸미기를 닫고 보기 화면으로 돌아가요
 //
 import PhotosUI
 import SwiftUI
@@ -21,6 +22,9 @@ struct ArchiveEditView: View {
     @State private var showUploadCard = false
     @State private var confirmRemove: ArchiveItem?
     @State private var toast: EGToast?
+    @State private var showMembers = false
+    /// 남이 내가 고른 사진 · 스티커를 바꿨다는 알림 (잠깐 보여요)
+    @State private var conflict: ArchiveDetailModel.RemoteNotice?
     @FocusState private var captionFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -28,8 +32,12 @@ struct ArchiveEditView: View {
     private let panel = Color(hex: "#FBF4E8")
     private let ink = Color(hex: "#5A3E2B")
 
-    init(archive: ArchiveDetailModel) {
+    /// 공동 편집에서 나갔을 때 — 보기 화면까지 닫아요
+    var onLeftArchive: () -> Void = {}
+
+    init(archive: ArchiveDetailModel, onLeftArchive: @escaping () -> Void = {}) {
         _editor = State(initialValue: ArchiveEditModel(archive: archive))
+        self.onLeftArchive = onLeftArchive
     }
 
     private var archive: ArchiveDetailModel { editor.archive }
@@ -39,6 +47,16 @@ struct ArchiveEditView: View {
             header
             if editor.isPreviewing {
                 EGBanner(.info, title: "찍은 순서대로 놓아 봤어요", "적용하기 전에는 저장되지 않아요.")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+            } else if let conflict {
+                EGBanner(.warning, title: "\(conflict.nickname)님이 방금 이 \(conflict.itemId != nil ? "사진" : "스티커")을 바꿨어요.",
+                         "같은 것을 함께 고치면 나중에 저장된 쪽이 남아요.")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .transition(.opacity)
+            } else if archive.realtime.state == .reconnecting {
+                EGBanner(.info, title: "연결이 잠깐 끊겼어요.", "다시 연결하면서 최신 상태를 불러오는 중이에요.")
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
             }
@@ -97,6 +115,29 @@ struct ArchiveEditView: View {
             toast = EGToast(message)
             archive.transientMessage = nil
         }
+        .onChange(of: archive.remoteNotice) { _, notice in
+            guard let notice else { return }
+            let mine = (notice.itemId != nil && notice.itemId == editor.selectedId)
+                || (notice.decorationId != nil && notice.decorationId == editor.selectedStickerId)
+            guard mine else { return }
+            withAnimation { conflict = notice }
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                if conflict?.id == notice.id { withAnimation { conflict = nil } }
+            }
+        }
+        .onChange(of: archive.isReadOnly) { _, closed in
+            // 공동 편집이 끝남 → 보기만 (보기 화면이 안내를 띄워요)
+            if closed { dismiss() }
+        }
+        .fullScreenCover(isPresented: $showMembers) {
+            ArchiveMembersView(archive: archive,
+                               onLeft: {
+                                   showMembers = false
+                                   onLeftArchive()
+                               },
+                               onClosed: { showMembers = false })
+        }
     }
 
     // MARK: - 머리띠
@@ -131,13 +172,62 @@ struct ArchiveEditView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
+
+            liveEditors
+            Button {
+                saveCaption()
+                showMembers = true
+            } label: {
+                Image(systemName: "person.badge.plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color(hex: "#4A3426"))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color(hex: "#FFFAF2")))
+                    .overlay(Circle().stroke(ink, lineWidth: 2))
+                    .background(Circle().fill(ink).offset(y: 3))
+            }
+            .buttonStyle(.plain)
+            .disabled(editor.isPreviewing)
+            .accessibilityLabel("함께 꾸미는 사람 · 초대")
         }
         .padding(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
         .background(panel.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) { Rectangle().fill(ink).frame(height: 3) }
     }
 
+    /// 지금 접속한 사람 동그라미 (나 빼고 최대 3명, 나는 머리띠 글로 알 수 있어요)
+    @ViewBuilder
+    private var liveEditors: some View {
+        let others = archive.realtime.activeEditors.filter { $0.userId != archive.myUserId }
+        if archive.realtime.state == .live, !others.isEmpty {
+            HStack(spacing: -8) {
+                ForEach(others.prefix(3)) { editor in
+                    Text(String(editor.nickname.prefix(1)))
+                        .font(.egBody(12, .bold))
+                        .foregroundStyle(Color(hex: "#3B2A1E"))
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(ArchiveMemberColors.color(for: editor.userId)))
+                        .overlay(Circle().stroke(panel, lineWidth: 2))
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().fill(Color(hex: "#3FA34D")).frame(width: 10, height: 10)
+                                .overlay(Circle().stroke(panel, lineWidth: 2))
+                        }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("지금 접속한 사람 \(others.map(\.nickname).joined(separator: ", "))")
+        }
+    }
+
     private var saveText: String {
+        // 함께 편집 중이면 접속 상태를 먼저 (저장 실패 · 저장 중은 그대로 보여요)
+        if editor.saveState != .failed, editor.saveState != .saving, archive.detail?.collaborationStatus == .open {
+            switch archive.realtime.state {
+            case .reconnecting: return "다시 연결하는 중…"
+            case .live where archive.liveEditorCount > 1: return "\(archive.liveEditorCount)명 함께 편집 중"
+            default: break
+            }
+        }
         switch editor.saveState {
         case .idle: return "꾸미는 중 · 바꾸면 바로 저장돼요"
         case .saving: return "저장 중…"
