@@ -6,6 +6,9 @@
 //  - 처음 불러오기 실패 → 화면 전체를 오류 화면으로
 //  - 이미 목록이 있는데 새로고침 · 다음 페이지 실패 → 목록은 두고 토스트로만
 //  - 읽음 처리 (NOTI-04): 먼저 화면에서 읽음으로 바꾸고, 실패하면 되돌리고 토스트
+//  - 공동 편집 초대 수락 · 거절 (NOTI-02 · ARCH-11 · ARCH-18)
+//    알림에는 초대가 아직 유효한지 없어서, 누른 결과를 기기에 기억해 두고 버튼 대신 결과를 보여 줘요.
+//    이미 처리됐거나 공동 편집이 끝난 초대는 서버 오류 코드로 알아내요
 //
 import Observation
 import SwiftUI
@@ -25,6 +28,12 @@ final class NotificationListModel {
     private(set) var error: APIError?
     /// 목록이 있는 상태에서 난 실패 (토스트로)
     var transientMessage: String?
+    /// 초대에 답한 결과 (알림 id별, 기기에 저장)
+    private(set) var inviteOutcomes: [Int64: InviteOutcome]
+    /// 지금 수락 · 거절 중인 알림
+    private(set) var respondingId: Int64?
+    /// 수락하고 들어갈 아카이브
+    var openArchive: ArchiveSummary?
 
     @ObservationIgnored private var page = 0
     @ObservationIgnored private var hasNext = true
@@ -32,8 +41,12 @@ final class NotificationListModel {
     /// 배지와 같이 쓰는 안 읽은 개수. 화면이 붙여 줘요
     @ObservationIgnored var unread: UnreadNotifications?
 
-    init(client: APIClient = .shared) {
+    @ObservationIgnored private let defaults: UserDefaults
+
+    init(client: APIClient = .shared, defaults: UserDefaults = .standard) {
         self.client = client
+        self.defaults = defaults
+        inviteOutcomes = InviteOutcome.load(from: defaults)
     }
 
     /// 지금 받아 둔 알림 중 안 읽은 것
@@ -115,6 +128,126 @@ final class NotificationListModel {
             if apiError.kind != .cancelled { transientMessage = apiError.userMessage }
         } catch {}
     }
+
+    // MARK: - 초대 수락 · 거절
+
+    /// 초대 알림이면 버튼을 보일지, 결과를 보일지. 초대가 아니면 nil
+    func inviteState(of item: AppNotification) -> InviteState? {
+        guard item.type == .collabInvite, item.targetType == .archive, item.targetId != nil else { return nil }
+        if let outcome = inviteOutcomes[item.id] { return .answered(outcome) }
+        return .pending(busy: respondingId == item.id)
+    }
+
+    /// 수락하면 읽음으로 바꾸고 그 아카이브로 들어가요
+    func accept(_ item: AppNotification) async {
+        guard let archiveId = item.targetId, respondingId == nil else { return }
+        respondingId = item.id
+        defer { respondingId = nil }
+        do {
+            _ = try await client.data(.acceptCollaboration(archiveId: archiveId))
+            record(.accepted, for: item)
+            await markRead(item)
+            await open(archiveId: archiveId)
+        } catch let apiError as APIError {
+            switch apiError.code {
+            case .alreadyCollaborator?:
+                // 다른 기기에서 이미 수락했어요 — 그대로 들어가요
+                record(.accepted, for: item)
+                await markRead(item)
+                await open(archiveId: archiveId)
+            case .notCollaborator?:
+                record(.unavailable, for: item)
+                await markRead(item)
+                transientMessage = "취소됐거나 이미 거절한 초대예요."
+            case .collaborationClosed?:
+                record(.unavailable, for: item)
+                await markRead(item)
+                transientMessage = "공동 편집이 끝난 아카이브라 함께할 수 없어요."
+            case .archiveNotFound?:
+                record(.unavailable, for: item)
+                await markRead(item)
+                transientMessage = "지워진 아카이브예요."
+            default:
+                if apiError.kind != .cancelled { transientMessage = apiError.userMessage }
+            }
+        } catch {}
+    }
+
+    /// 거절하면 서버에서 초대가 지워져요. 다시 함께하려면 새로 초대받아야 해요
+    func decline(_ item: AppNotification) async {
+        guard let archiveId = item.targetId, respondingId == nil else { return }
+        respondingId = item.id
+        defer { respondingId = nil }
+        do {
+            _ = try await client.data(.declineCollaboration(archiveId: archiveId))
+            record(.declined, for: item)
+            await markRead(item)
+        } catch let apiError as APIError {
+            switch apiError.code {
+            case .alreadyCollaborator?:
+                record(.accepted, for: item)
+                await markRead(item)
+                transientMessage = "이미 수락한 초대예요. 빠지려면 아카이브 설정에서 나가기를 눌러 주세요."
+            case .notCollaborator?, .archiveNotFound?:
+                record(.unavailable, for: item)
+                await markRead(item)
+                transientMessage = "이미 처리됐거나 사라진 초대예요."
+            default:
+                if apiError.kind != .cancelled { transientMessage = apiError.userMessage }
+            }
+        } catch {}
+    }
+
+    private func record(_ outcome: InviteOutcome, for item: AppNotification) {
+        inviteOutcomes[item.id] = outcome
+        InviteOutcome.save(inviteOutcomes, to: defaults)
+    }
+
+    /// 상세를 받아 요약으로 들어가요 (목록에서 들어갈 때와 같은 화면)
+    private func open(archiveId: Int64) async {
+        do {
+            openArchive = try await client.data(.archive(id: archiveId)).summary
+        } catch let apiError as APIError {
+            if apiError.kind != .cancelled { transientMessage = apiError.userMessage }
+        } catch {}
+    }
+}
+
+// MARK: - 초대 상태
+
+/// 초대에 답한 결과
+enum InviteOutcome: String {
+    case accepted
+    case declined
+    /// 취소됐거나 공동 편집이 끝났거나 아카이브가 지워진 초대
+    case unavailable
+
+    var label: String {
+        switch self {
+        case .accepted: "수락했어요"
+        case .declined: "거절했어요"
+        case .unavailable: "더 이상 받을 수 없는 초대예요"
+        }
+    }
+
+    private static let key = "notification.inviteOutcomes"
+
+    static func load(from defaults: UserDefaults) -> [Int64: InviteOutcome] {
+        let raw = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
+        return Dictionary(uniqueKeysWithValues: raw.compactMap { key, value in
+            guard let id = Int64(key), let outcome = InviteOutcome(rawValue: value) else { return nil }
+            return (id, outcome)
+        })
+    }
+
+    static func save(_ outcomes: [Int64: InviteOutcome], to defaults: UserDefaults) {
+        defaults.set(Dictionary(uniqueKeysWithValues: outcomes.map { (String($0.key), $0.value.rawValue) }), forKey: key)
+    }
+}
+
+enum InviteState: Equatable {
+    case pending(busy: Bool)
+    case answered(InviteOutcome)
 }
 
 // MARK: - 보여 주기

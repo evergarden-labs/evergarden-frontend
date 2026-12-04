@@ -5,12 +5,15 @@
 //  알림 — 디자인 캔버스 '알림' (NOTI-01)
 //  마이페이지 오른쪽 위 종 버튼으로 들어와요. 최근 순, 안 읽은 알림은 진한 테두리 + 빨간 점
 //  누르면 읽음, 오른쪽 위 '모두 읽음' (NOTI-04)
+//  공동 편집 초대에는 수락 · 거절 (NOTI-02). 수락하면 그 아카이브로 들어가요
 //
 import SwiftUI
 
 struct NotificationListView: View {
     @State private var model = NotificationListModel()
     @State private var toast: EGToast?
+    /// 거절 확인창에 띄울 초대
+    @State private var declining: AppNotification?
     @Environment(\.dismiss) private var dismiss
     @Environment(UnreadNotifications.self) private var unread
 
@@ -35,6 +38,22 @@ struct NotificationListView: View {
             model.transientMessage = nil
         }
         .egToast($toast, bottomInset: 32)
+        .navigationDestination(item: $model.openArchive) { archive in
+            ArchiveDetailView(archive: archive)
+        }
+        .confirmationDialog("초대를 거절할까요?", isPresented: declineDialogShown, titleVisibility: .visible,
+                            presenting: declining) { item in
+            Button("거절하기", role: .destructive) {
+                Task { await model.decline(item) }
+            }
+            Button("취소", role: .cancel) {}
+        } message: { _ in
+            Text("거절하면 초대가 사라져요. 다시 함께하려면 새로 초대받아야 해요.")
+        }
+    }
+
+    private var declineDialogShown: Binding<Bool> {
+        Binding(get: { declining != nil }, set: { if !$0 { declining = nil } })
     }
 
     // MARK: - 머리
@@ -115,13 +134,11 @@ struct NotificationListView: View {
             }
             LazyVStack(spacing: 10) {
                 ForEach(model.items) { item in
-                    Button {
-                        Task { await model.markRead(item) }
-                    } label: {
-                        NotificationRow(item: item)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(item.isRead ? "" : "누르면 읽음으로 바뀌어요")
+                    NotificationRow(item: item,
+                                    invite: model.inviteState(of: item),
+                                    onAccept: { Task { await model.accept(item) } },
+                                    onDecline: { declining = item },
+                                    onOpen: { Task { await model.markRead(item) } })
                     .task { await model.loadMoreIfNeeded(current: item) }
                 }
                 if model.isLoadingMore {
@@ -142,8 +159,44 @@ struct NotificationListView: View {
 
 struct NotificationRow: View {
     let item: AppNotification
+    /// 공동 편집 초대면 버튼 · 결과. 다른 알림은 nil
+    var invite: InviteState? = nil
+    var onAccept: () -> Void = {}
+    var onDecline: () -> Void = {}
+    /// 줄을 눌렀을 때 (지금은 읽음)
+    var onOpen: () -> Void = {}
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            summary
+            if let invite {
+                inviteFooter(invite)
+                    .padding(.leading, 56)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(item.isRead ? Color.EG.surfaceSunken : Color.EG.surface))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(item.isRead ? Color.EG.lineSoft : Color.EG.outline, lineWidth: 2))
+        .overlay(alignment: .topTrailing) {
+            if !item.isRead {
+                Circle()
+                    .fill(Color.EG.badge)
+                    .frame(width: 10, height: 10)
+                    .padding(.top, 16)
+                    .padding(.trailing, 14)
+                    .accessibilityHidden(true)
+            }
+        }
+        // 안쪽 버튼(수락 · 거절)이 먼저 눌리고, 나머지 자리를 누르면 onOpen
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture(perform: onOpen)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// 그림 · 제목 · 내용 · 시간 (읽기 도구에는 한 덩어리 버튼으로)
+    private var summary: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(item.type.iconName)
                 .resizable()
@@ -172,21 +225,54 @@ struct NotificationRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(item.isRead ? Color.EG.surfaceSunken : Color.EG.surface))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .strokeBorder(item.isRead ? Color.EG.lineSoft : Color.EG.outline, lineWidth: 2))
-        .overlay(alignment: .topTrailing) {
-            if !item.isRead {
-                Circle()
-                    .fill(Color.EG.badge)
-                    .frame(width: 10, height: 10)
-                    .padding(.top, 16)
-                    .padding(.trailing, 14)
-            }
-        }
         .accessibilityElement(children: .combine)
         .accessibilityValue(item.isRead ? "" : "안 읽음")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen() }
+    }
+
+    @ViewBuilder
+    private func inviteFooter(_ invite: InviteState) -> some View {
+        switch invite {
+        case .pending(let busy):
+            HStack(spacing: 8) {
+                Button("수락", action: onAccept)
+                    .buttonStyle(InviteButtonStyle(fill: Color(hex: "#8CC47E"), text: Color(hex: "#22331C")))
+                    .accessibilityLabel("초대 수락")
+                Button("거절", action: onDecline)
+                    .buttonStyle(InviteButtonStyle(fill: Color.EG.surface, text: Color.EG.textBody))
+                    .accessibilityLabel("초대 거절")
+                if busy {
+                    ProgressView().tint(Color.EG.textSecondary)
+                }
+            }
+            .disabled(busy)
+        case .answered(let outcome):
+            Text(outcome.label)
+                .font(.egBody(13, .bold))
+                .foregroundStyle(outcome == .accepted ? Color(hex: "#2F6E55") : Color.EG.textSecondary)
+        }
+    }
+}
+
+/// 디자인 '알림' 초대 버튼 — 높이 40 알약, 2px 테두리, 아래 3px 그림자
+private struct InviteButtonStyle: ButtonStyle {
+    let fill: Color
+    let text: Color
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed && isEnabled
+        configuration.label
+            .font(.egDisplay(15))
+            .foregroundStyle(text)
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
+            .background(Capsule().fill(Color.EG.outline).offset(y: pressed ? 0 : 3))
+            .offset(y: pressed ? 3 : 0)
+            .opacity(isEnabled ? 1 : 0.6)
+            .contentShape(Capsule())
     }
 }
