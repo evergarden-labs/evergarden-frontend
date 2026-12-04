@@ -277,3 +277,23 @@ nonisolated struct TripRoute: Decodable, Hashable, Sendable {
     let days: [Day]
     let boundingBox: BoundingBox?
 }
+
+// MARK: - 빈 링크 받아 주기
+
+/// 관광공사 자료는 사진이 없으면 `"thumbnailUrl": ""`처럼 빈 글자로 옴.
+/// 기본 디코딩은 이걸 오류로 보고 목록 전체를 버리므로, 빈 글자나 잘못된 링크는 '없음'으로 받음
+/// (자동 생성되는 Decodable 코드가 `URL?` · `[URL]`을 읽을 때 이 함수들을 씀)
+nonisolated extension KeyedDecodingContainer {
+    func decodeIfPresent(_ type: URL.Type, forKey key: Key) throws -> URL? {
+        guard let text = try decodeIfPresent(String.self, forKey: key)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return URL(string: text)
+    }
+
+    func decode(_ type: [URL].Type, forKey key: Key) throws -> [URL] {
+        try decode([String].self, forKey: key).compactMap { text in
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : URL(string: trimmed)
+        }
+    }
+}
