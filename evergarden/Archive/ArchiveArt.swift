@@ -18,7 +18,7 @@ import SwiftUI
 // MARK: - 표지 (책 · 앨범 공통) — cover_
 
 /// 책은 표지 + 같은 색 책등, 앨범은 앞표지 + 속지 무늬. 표지 색은 상세 화면 머리띠 색이 돼요.
-enum ArchiveCover: String, CaseIterable, Identifiable {
+nonisolated enum ArchiveCover: String, CaseIterable, Identifiable {
     case forest = "cover_forest"
     case sea = "cover_sea"
     case sunset = "cover_sunset"
@@ -86,7 +86,7 @@ enum ArchiveCover: String, CaseIterable, Identifiable {
 // MARK: - 폴라로이드 틀 — polaroid_
 
 /// 102×120 · 가운데 사진 자리는 투명
-enum PolaroidFrame: String, CaseIterable, Identifiable {
+nonisolated enum PolaroidFrame: String, CaseIterable, Identifiable {
     case white = "polaroid_white"
     case cream = "polaroid_cream"
     case mint = "polaroid_mint"
@@ -113,7 +113,7 @@ enum PolaroidFrame: String, CaseIterable, Identifiable {
 // MARK: - 스크랩북 테이프 — tape_
 
 /// 60×15
-enum ScrapTape: String, CaseIterable, Identifiable {
+nonisolated enum ScrapTape: String, CaseIterable, Identifiable {
     case pink = "tape_pink"
     case mint = "tape_mint"
     case yellow = "tape_yellow"
@@ -142,7 +142,7 @@ enum ScrapTape: String, CaseIterable, Identifiable {
 // MARK: - 스티커 — sticker_key (ARCH-19/20)
 
 /// 사용자가 직접 붙이는 스티커. 모르는 키는 `init?(stickerKey:)`가 nil → 그리지 않고 건너뛰어요.
-enum ArchiveSticker: String, CaseIterable, Identifiable {
+nonisolated enum ArchiveSticker: String, CaseIterable, Identifiable {
     case heart = "st_heart"
     case star = "st_star"
     case flower = "st_flower"
@@ -187,7 +187,7 @@ enum ArchiveSticker: String, CaseIterable, Identifiable {
 // MARK: - 자동 소품 · 테마 배경 (서버 저장 없음)
 
 /// 테마가 알아서 붙이는 소품
-enum ArchiveProp: String {
+nonisolated enum ArchiveProp: String {
     /// 집게 12×24 — 폴라로이드 줄
     case clip = "prop_clip"
     /// 압정 18×21 — 스크랩북
@@ -199,7 +199,7 @@ enum ArchiveProp: String {
 }
 
 /// 테마별 바탕 무늬 96×96 반복
-enum ArchiveBackdrop: String {
+nonisolated enum ArchiveBackdrop: String {
     /// 나무 책장 — 책 · 앨범
     case shelf = "bg_archive_shelf"
     /// 벽 — 폴라로이드

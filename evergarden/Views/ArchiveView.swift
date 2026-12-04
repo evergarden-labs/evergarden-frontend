@@ -2,8 +2,8 @@ import SwiftUI
 import SpriteKit
 import PhotosUI
 
-// MARK: - 1. API 명세서 기반 데이터 모델
-enum ArchiveTheme: String, CaseIterable, Hashable {
+// MARK: - 1. 목 데이터 모델 (예전 화면용 · 새 아카이브 화면이 생기면 이 파일째 지움 — 진짜 모델은 Archive/ArchiveModels.swift)
+enum MockArchiveTheme: String, CaseIterable, Hashable {
     case album = "ALBUM"
     case polaroid = "POLAROID"
     case scrapbook = "SCRAPBOOK"
@@ -29,28 +29,28 @@ enum AlbumLayoutType: Int, CaseIterable, Hashable {
     }
 }
 
-enum CollaborationStatus: String, Hashable {
+enum MockCollaborationStatus: String, Hashable {
     case none = "NONE"
     case open = "OPEN"
     case closed = "CLOSED"
 }
 
-struct ArchiveSummary: Identifiable, Hashable {
+struct MockArchiveSummary: Identifiable, Hashable {
     let id = UUID()
     let archiveId: Int64
     let title: String
-    let theme: ArchiveTheme
+    let theme: MockArchiveTheme
     let primaryColor: String?
     let coverImageUrl: String?
     let startDate: String?
     let endDate: String?
     let itemCount: Int
-    let collaborationStatus: CollaborationStatus
+    let collaborationStatus: MockCollaborationStatus
     let myRole: String
     var layoutType: AlbumLayoutType = .grid2x2
 }
 
-struct ArchiveLayout: Equatable {
+struct MockArchiveLayout: Equatable {
     var x: Double
     var y: Double
     var width: Double
@@ -58,12 +58,12 @@ struct ArchiveLayout: Equatable {
     var rotation: Double
 }
 
-struct ArchiveItem: Identifiable, Equatable {
+struct MockArchiveItem: Identifiable, Equatable {
     let id = UUID()
     let itemId: Int64
     var sortOrder: Int
     var pageIndex: Int = 0
-    var layout: ArchiveLayout
+    var layout: MockArchiveLayout
     var caption: String?
     var isCover: Bool
     
@@ -71,7 +71,7 @@ struct ArchiveItem: Identifiable, Equatable {
     var uiImage: UIImage?
     let mockColor: Color = [Color.red, Color.blue, Color.green, Color.orange, Color.purple].randomElement()!
     
-    static func == (lhs: ArchiveItem, rhs: ArchiveItem) -> Bool {
+    static func == (lhs: MockArchiveItem, rhs: MockArchiveItem) -> Bool {
         lhs.itemId == rhs.itemId && lhs.sortOrder == rhs.sortOrder && lhs.pageIndex == rhs.pageIndex && lhs.layout == rhs.layout && lhs.caption == rhs.caption && lhs.isCover == rhs.isCover
     }
 }
@@ -113,14 +113,14 @@ struct JellyButtonBackground: View {
 // MARK: - 4. 메인 아카이브 뷰 (3단 서가)
 struct ArchiveView: View {
     @State private var isShowingCreateAlbum = false
-    @State private var selectedArchive: ArchiveSummary? = nil
+    @State private var selectedArchive: MockArchiveSummary? = nil
     
-    @State private var archives: [ArchiveSummary] = [
-        ArchiveSummary(archiveId: 1, title: "오사카 미식 탐험", theme: .album, primaryColor: "#5C3A21", coverImageUrl: nil, startDate: "2026-12-20", endDate: "2026-12-23", itemCount: 42, collaborationStatus: .open, myRole: "OWNER", layoutType: .grid2x3),
-        ArchiveSummary(archiveId: 2, title: "도쿄 산책", theme: .album, primaryColor: "#3A5F7D", coverImageUrl: nil, startDate: "2026-05-10", endDate: "2026-05-14", itemCount: 30, collaborationStatus: .closed, myRole: "OWNER", layoutType: .grid2x2),
-        ArchiveSummary(archiveId: 3, title: "제주도 드라이브", theme: .polaroid, primaryColor: "#87553A", coverImageUrl: nil, startDate: "2026-08-15", endDate: "2026-08-18", itemCount: 28, collaborationStatus: .closed, myRole: "EDITOR", layoutType: .grid2x2),
-        ArchiveSummary(archiveId: 4, title: "해운대 노을", theme: .polaroid, primaryColor: "#E07A5F", coverImageUrl: nil, startDate: "2025-05-29", endDate: "2025-05-30", itemCount: 12, collaborationStatus: .none, myRole: "OWNER", layoutType: .grid2x2),
-        ArchiveSummary(archiveId: 5, title: "나만의 스크랩북", theme: .scrapbook, primaryColor: "#B88F66", coverImageUrl: nil, startDate: nil, endDate: nil, itemCount: 0, collaborationStatus: .none, myRole: "OWNER", layoutType: .grid2x2)
+    @State private var archives: [MockArchiveSummary] = [
+        MockArchiveSummary(archiveId: 1, title: "오사카 미식 탐험", theme: .album, primaryColor: "#5C3A21", coverImageUrl: nil, startDate: "2026-12-20", endDate: "2026-12-23", itemCount: 42, collaborationStatus: .open, myRole: "OWNER", layoutType: .grid2x3),
+        MockArchiveSummary(archiveId: 2, title: "도쿄 산책", theme: .album, primaryColor: "#3A5F7D", coverImageUrl: nil, startDate: "2026-05-10", endDate: "2026-05-14", itemCount: 30, collaborationStatus: .closed, myRole: "OWNER", layoutType: .grid2x2),
+        MockArchiveSummary(archiveId: 3, title: "제주도 드라이브", theme: .polaroid, primaryColor: "#87553A", coverImageUrl: nil, startDate: "2026-08-15", endDate: "2026-08-18", itemCount: 28, collaborationStatus: .closed, myRole: "EDITOR", layoutType: .grid2x2),
+        MockArchiveSummary(archiveId: 4, title: "해운대 노을", theme: .polaroid, primaryColor: "#E07A5F", coverImageUrl: nil, startDate: "2025-05-29", endDate: "2025-05-30", itemCount: 12, collaborationStatus: .none, myRole: "OWNER", layoutType: .grid2x2),
+        MockArchiveSummary(archiveId: 5, title: "나만의 스크랩북", theme: .scrapbook, primaryColor: "#B88F66", coverImageUrl: nil, startDate: nil, endDate: nil, itemCount: 0, collaborationStatus: .none, myRole: "OWNER", layoutType: .grid2x2)
     ]
     
     var body: some View {
@@ -198,7 +198,7 @@ struct ArchiveView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $selectedArchive) { archive in
-                ArchiveDetailView(archive: archive, onDelete: {
+                MockArchiveDetailView(archive: archive, onDelete: {
                     if let index = archives.firstIndex(of: archive) {
                         archives.remove(at: index)
                     }
@@ -210,7 +210,7 @@ struct ArchiveView: View {
                     let safeTitle = sanitizeInput(newTitle)
                     let finalTitle = safeTitle.isEmpty ? "무제 앨범" : safeTitle
                     
-                    let newArchive = ArchiveSummary(
+                    let newArchive = MockArchiveSummary(
                         archiveId: Int64(archives.count + 1),
                         title: finalTitle,
                         theme: newTheme,
@@ -233,9 +233,9 @@ struct ArchiveView: View {
 // MARK: - 🪵 메인 서가 단일 행 컴포넌트
 struct ShelfRowView: View {
     let title: String
-    let theme: ArchiveTheme
-    let archives: [ArchiveSummary]
-    let onSelect: (ArchiveSummary) -> Void
+    let theme: MockArchiveTheme
+    let archives: [MockArchiveSummary]
+    let onSelect: (MockArchiveSummary) -> Void
     
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -350,30 +350,30 @@ struct ShelfRowView: View {
 }
 
 // MARK: - 5. 아카이브 상세 화면 (커스텀 탭바 침범 원천 차단)
-struct ArchiveDetailView: View {
-    let archive: ArchiveSummary
+struct MockArchiveDetailView: View {
+    let archive: MockArchiveSummary
     var onDelete: () -> Void
     
     @Environment(\.dismiss) var dismiss
     
-    @State private var initialItems: [ArchiveItem] = [
-        ArchiveItem(itemId: 101, sortOrder: 1, pageIndex: 0, layout: ArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: -5), caption: "추억의 시작", isCover: true),
-        ArchiveItem(itemId: 102, sortOrder: 2, pageIndex: 0, layout: ArchiveLayout(x: 0.65, y: 0.65, width: 0.35, height: 0.22, rotation: 10), caption: "즐거운 한때", isCover: false)
+    @State private var initialItems: [MockArchiveItem] = [
+        MockArchiveItem(itemId: 101, sortOrder: 1, pageIndex: 0, layout: MockArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: -5), caption: "추억의 시작", isCover: true),
+        MockArchiveItem(itemId: 102, sortOrder: 2, pageIndex: 0, layout: MockArchiveLayout(x: 0.65, y: 0.65, width: 0.35, height: 0.22, rotation: 10), caption: "즐거운 한때", isCover: false)
     ]
-    @State private var items: [ArchiveItem] = [
-        ArchiveItem(itemId: 101, sortOrder: 1, pageIndex: 0, layout: ArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: -5), caption: "추억의 시작", isCover: true),
-        ArchiveItem(itemId: 102, sortOrder: 2, pageIndex: 0, layout: ArchiveLayout(x: 0.65, y: 0.65, width: 0.35, height: 0.22, rotation: 10), caption: "즐거운 한때", isCover: false),
-        ArchiveItem(itemId: 103, sortOrder: 3, pageIndex: 0, layout: ArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false),
-        ArchiveItem(itemId: 104, sortOrder: 4, pageIndex: 0, layout: ArchiveLayout(x: 0.65, y: 0.65, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false),
-        ArchiveItem(itemId: 105, sortOrder: 5, pageIndex: 0, layout: ArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false),
-        ArchiveItem(itemId: 106, sortOrder: 6, pageIndex: 0, layout: ArchiveLayout(x: 0.65, y: 0.65, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false)
+    @State private var items: [MockArchiveItem] = [
+        MockArchiveItem(itemId: 101, sortOrder: 1, pageIndex: 0, layout: MockArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: -5), caption: "추억의 시작", isCover: true),
+        MockArchiveItem(itemId: 102, sortOrder: 2, pageIndex: 0, layout: MockArchiveLayout(x: 0.65, y: 0.65, width: 0.35, height: 0.22, rotation: 10), caption: "즐거운 한때", isCover: false),
+        MockArchiveItem(itemId: 103, sortOrder: 3, pageIndex: 0, layout: MockArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false),
+        MockArchiveItem(itemId: 104, sortOrder: 4, pageIndex: 0, layout: MockArchiveLayout(x: 0.65, y: 0.65, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false),
+        MockArchiveItem(itemId: 105, sortOrder: 5, pageIndex: 0, layout: MockArchiveLayout(x: 0.35, y: 0.35, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false),
+        MockArchiveItem(itemId: 106, sortOrder: 6, pageIndex: 0, layout: MockArchiveLayout(x: 0.65, y: 0.65, width: 0.4, height: 0.25, rotation: 0), caption: "새 추억", isCover: false)
     ]
     
     @State private var isEditing = false
     @State private var showingDeleteAlert = false
     @State private var showingUnsavedAlert = false
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
-    @State private var enlargedItem: ArchiveItem? = nil
+    @State private var enlargedItem: MockArchiveItem? = nil
     
     @State private var scrapbookPageCount: Int = 1
     @State private var currentScrapbookPage: Int = 0
@@ -504,11 +504,11 @@ struct ArchiveDetailView: View {
                             Task {
                                 if let data = try? await newItem.loadTransferable(type: Data.self),
                                    let uiImage = UIImage(data: data) {
-                                    let newItemEntity = ArchiveItem(
+                                    let newItemEntity = MockArchiveItem(
                                         itemId: Int64.random(in: 200...999),
                                         sortOrder: items.count + 1,
                                         pageIndex: currentScrapbookPage,
-                                        layout: ArchiveLayout(x: 0.5, y: 0.5, width: 0.4, height: 0.25, rotation: 0),
+                                        layout: MockArchiveLayout(x: 0.5, y: 0.5, width: 0.4, height: 0.25, rotation: 0),
                                         caption: "새 추억",
                                         isCover: false,
                                         imageData: data,
@@ -591,16 +591,16 @@ struct ArchiveDetailView: View {
 
 // MARK: - 📖 앨범 테마 뷰 (1:1 정사각형 사진 + 유동 프레임)
 struct AlbumThemeView: View {
-    @Binding var items: [ArchiveItem]
+    @Binding var items: [MockArchiveItem]
     let layoutType: AlbumLayoutType
     @Binding var isEditing: Bool
-    @Binding var enlargedItem: ArchiveItem?
-    var onCardTapped: (ArchiveItem) -> Void
+    @Binding var enlargedItem: MockArchiveItem?
+    var onCardTapped: (MockArchiveItem) -> Void
     var onDeleteItem: (Int64) -> Void
     
-    var pageChunks: [[ArchiveItem]] {
+    var pageChunks: [[MockArchiveItem]] {
         let pageSize = layoutType.rawValue
-        var chunks: [[ArchiveItem]] = []
+        var chunks: [[MockArchiveItem]] = []
         for index in stride(from: 0, to: items.count, by: pageSize) {
             let chunk = Array(items[index..<min(index + pageSize, items.count)])
             chunks.append(chunk)
@@ -713,7 +713,7 @@ struct AlbumThemeView: View {
 }
 
 struct AlbumCellView: View {
-    @Binding var item: ArchiveItem
+    @Binding var item: MockArchiveItem
     let cardWidth: CGFloat
     let cardHeight: CGFloat
     let photoDimension: CGFloat
@@ -786,12 +786,12 @@ struct AlbumCellView: View {
 
 // MARK: - ✂️ 스크랩북 테마 뷰
 struct ScrapbookThemeView: View {
-    @Binding var items: [ArchiveItem]
+    @Binding var items: [MockArchiveItem]
     @Binding var isEditing: Bool
     @Binding var pageCount: Int
     @Binding var currentPage: Int
-    @Binding var enlargedItem: ArchiveItem?
-    var onCardTapped: (ArchiveItem) -> Void
+    @Binding var enlargedItem: MockArchiveItem?
+    var onCardTapped: (MockArchiveItem) -> Void
     var onDeleteItem: (Int64) -> Void
     
     var body: some View {
@@ -815,10 +815,10 @@ struct ScrapbookThemeView: View {
 }
 
 struct ScrapbookPageView: View {
-    @Binding var items: [ArchiveItem]
+    @Binding var items: [MockArchiveItem]
     let pageIndex: Int
     let isEditing: Bool
-    var onCardTapped: (ArchiveItem) -> Void
+    var onCardTapped: (MockArchiveItem) -> Void
     var onDeleteItem: (Int64) -> Void
     
     var body: some View {
@@ -841,7 +841,7 @@ struct ScrapbookPageView: View {
 }
 
 struct ScrapbookItemView: View {
-    @Binding var item: ArchiveItem
+    @Binding var item: MockArchiveItem
     let canvasSize: CGSize
     let isEditing: Bool
     var onTap: () -> Void
@@ -955,14 +955,14 @@ struct ScrapbookItemView: View {
 
 // MARK: - 📸 폴라로이드 테마 뷰
 struct PolaroidThemeView: View {
-    @Binding var items: [ArchiveItem]
+    @Binding var items: [MockArchiveItem]
     @Binding var isEditing: Bool
-    @Binding var enlargedItem: ArchiveItem?
-    var onCardTapped: (ArchiveItem) -> Void
+    @Binding var enlargedItem: MockArchiveItem?
+    var onCardTapped: (MockArchiveItem) -> Void
     var onDeleteItem: (Int64) -> Void
     
-    var chunkedItems: [[ArchiveItem]] {
-        var chunks: [[ArchiveItem]] = []
+    var chunkedItems: [[MockArchiveItem]] {
+        var chunks: [[MockArchiveItem]] = []
         for index in stride(from: 0, to: items.count, by: 3) {
             let chunk = Array(items[index..<min(index + 3, items.count)])
             chunks.append(chunk)
@@ -1019,7 +1019,7 @@ struct PolaroidThemeView: View {
 }
 
 struct HangingPolaroidCard: View {
-    @Binding var item: ArchiveItem
+    @Binding var item: MockArchiveItem
     let isEditing: Bool
     var onTap: () -> Void
     var onDelete: () -> Void
@@ -1101,10 +1101,10 @@ struct HangingPolaroidCard: View {
 struct CreateAlbumView: View {
     @Environment(\.dismiss) var dismiss
     @State private var title: String = ""
-    @State private var selectedTheme: ArchiveTheme = .album
+    @State private var selectedTheme: MockArchiveTheme = .album
     @State private var selectedColor: Color = .egMain
     @State private var selectedLayoutType: AlbumLayoutType = .grid2x2
-    var onAdd: (String, ArchiveTheme, String, AlbumLayoutType) -> Void
+    var onAdd: (String, MockArchiveTheme, String, AlbumLayoutType) -> Void
     
     var body: some View {
         NavigationStack {
@@ -1124,7 +1124,7 @@ struct CreateAlbumView: View {
                         Text("테마 선택")
                             .font(.system(size: 15, weight: .bold))
                         Picker("테마", selection: $selectedTheme) {
-                            ForEach(ArchiveTheme.allCases, id: \.self) { theme in
+                            ForEach(MockArchiveTheme.allCases, id: \.self) { theme in
                                 Text(theme.displayName).tag(theme)
                             }
                         }
