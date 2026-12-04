@@ -105,8 +105,8 @@ struct NotificationListView: View {
                 .foregroundStyle(Color.EG.textBody)
                 .accessibilityAddTraits(.isHeader)
 
-            if unreadCount > 0 {
-                Text(unreadCount > 99 ? "99+" : "\(unreadCount)")
+            if let text = UnreadNotifications.badgeText(unreadCount) {
+                Text(text)
                     .font(.egBody(13, .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9)

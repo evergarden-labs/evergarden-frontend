@@ -36,7 +36,10 @@ final class UnreadNotifications {
     }
 
     /// 배지 글자. 100개부터는 "99+"
-    var badgeText: String? {
+    var badgeText: String? { Self.badgeText(count) }
+
+    /// 0이면 nil, 100개부터는 "99+" — 알림 화면 머리의 숫자도 같은 규칙
+    static func badgeText(_ count: Int) -> String? {
         count > 0 ? (count > 99 ? "99+" : "\(count)") : nil
     }
 }
