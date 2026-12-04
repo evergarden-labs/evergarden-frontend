@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "notif_capsule_open.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

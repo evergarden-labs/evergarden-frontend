@@ -16,8 +16,17 @@ struct MyPageView: View {
 
     @Environment(AppSession.self) private var appSession
     @State private var isSigningOut = false
+    @Environment(UnreadNotifications.self) private var unread
 
     var body: some View {
+        // 알림 화면으로 들어가려고 씌운 이동 틀 (마이페이지 본문은 아직 예전 화면이에요)
+        NavigationStack {
+            page
+                .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private var page: some View {
         ZStack {
             Color.egBase.ignoresSafeArea()
             
@@ -29,12 +38,27 @@ struct MyPageView: View {
                         .foregroundColor(.egFunctional)
                     Spacer()
                     
-                    // 설정 버튼 (추후 확장용)
-                    Button(action: { print("설정 이동") }) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 24))
-                            .foregroundColor(.egFunctional)
+                    // 알림 (NOTI-01) — 디자인 캔버스 '마이페이지' 오른쪽 위 종 버튼
+                    NavigationLink {
+                        NotificationListView()
+                    } label: {
+                        Image(systemName: "bell")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(Color.EG.textBody)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(Color.EG.surface))
+                            .overlay(Circle().stroke(Color.EG.outline, lineWidth: 2))
+                            .background(Circle().fill(Color.EG.outline).offset(y: 3))
+                            .overlay(alignment: .topTrailing) {
+                                if let badge = unread.badgeText {
+                                    EGCountBadge(text: badge)
+                                        .offset(x: 4, y: -4)
+                                }
+                            }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("알림")
+                    .accessibilityValue(unread.badgeText.map { "안 읽은 알림 \($0)개" } ?? "")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
@@ -98,6 +122,29 @@ struct MyPageView: View {
                 .background(Color.white)
                 .cornerRadius(20)
                 .shadow(color: .black.opacity(0.05), radius: 5, y: 3)
+                .padding(.horizontal, 20)
+
+                // 메뉴 (디자인 '마이페이지' 메뉴 목록 — 지금은 알림 설정만 · NOTI-03)
+                NavigationLink {
+                    NotificationSettingsView()
+                } label: {
+                    HStack {
+                        Text("알림 설정")
+                            .font(.egBody(15, .medium))
+                            .foregroundStyle(Color.EG.textBody)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.EG.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.lineSoft, lineWidth: 2))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 .padding(.horizontal, 20)
 
                 // 로그아웃 (AUTH-03)
@@ -297,4 +344,5 @@ struct EditProfileView: View {
 #Preview {
     MyPageView()
         .environment(AppSession())
+        .environment(UnreadNotifications())
 }

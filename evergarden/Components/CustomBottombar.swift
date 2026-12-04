@@ -13,11 +13,13 @@ import SwiftUI
 
 struct CustomBottomBar: View {
     @Binding var selectedTab: GardenTab
+    /// 탭 아이콘 오른쪽 위 빨간 숫자 (MY MENU ← 안 읽은 알림)
+    var badges: [GardenTab: String] = [:]
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(GardenTab.allCases, id: \.self) { tab in
-                BottomBarItem(tab: tab, isSelected: selectedTab == tab) {
+                BottomBarItem(tab: tab, isSelected: selectedTab == tab, badge: badges[tab]) {
                     selectedTab = tab
                 }
             }
@@ -38,6 +40,7 @@ struct CustomBottomBar: View {
 private struct BottomBarItem: View {
     let tab: GardenTab
     let isSelected: Bool
+    let badge: String?
     let action: () -> Void
 
     var body: some View {
@@ -50,6 +53,12 @@ private struct BottomBarItem: View {
                     .frame(maxWidth: 44, maxHeight: 32)
                     .frame(height: 32)
                     .opacity(isSelected ? 1 : 0.8)
+                    .overlay(alignment: .topTrailing) {
+                        if let badge {
+                            EGCountBadge(text: badge)
+                                .offset(x: 10, y: -6)
+                        }
+                    }
 
                 Text(tab.label)
                     .font(.egBody(9.5, .bold, relativeTo: .caption2))
@@ -68,6 +77,7 @@ private struct BottomBarItem: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.accessibilityName)
+        .accessibilityValue(badge.map { "안 읽은 알림 \($0)개" } ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
