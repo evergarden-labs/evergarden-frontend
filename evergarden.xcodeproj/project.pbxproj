@@ -17,6 +17,7 @@
 		EB49B9802FE14E00002145D3 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		EB49B9812FE14E00002145D3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		EB49B9822FE14E00002145D3 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
+		EB49B9842FE14E00002145D3 /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -62,6 +63,7 @@
 			isa = PBXGroup;
 			children = (
 				EB49B9802FE14E00002145D3 /* App.xcconfig */,
+				EB49B9842FE14E00002145D3 /* Secrets.xcconfig */,
 				EB49B9822FE14E00002145D3 /* Secrets.xcconfig.example */,
 				EB49B9812FE14E00002145D3 /* Info.plist */,
 			);
