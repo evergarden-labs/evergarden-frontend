@@ -70,10 +70,6 @@ struct LoginView: View {
 
     private var sheet: some View {
         VStack(spacing: 14) {
-            if appSession.didExpire {
-                EGBanner(.info, "오래 쉬어서 로그인이 풀렸어요. 다시 로그인해 주세요.")
-            }
-
             Text("소셜 계정으로 시작하기")
                 .font(.egPageTitle)
                 .foregroundStyle(Color.EG.textBody)
@@ -119,26 +115,11 @@ struct LoginView: View {
     }
 
     private func socialButton(_ provider: SocialProvider) -> some View {
-        Button {
+        SocialLoginButton(provider: provider,
+                          title: "\(provider.displayName)로 시작하기",
+                          isLoading: signingIn == provider) {
             Task { await signIn(with: provider) }
-        } label: {
-            HStack(spacing: 10) {
-                if signingIn == provider {
-                    ProgressView()
-                        .tint(provider.loginForeground)
-                        .frame(width: 22, height: 22)
-                } else {
-                    Image(provider.loginIconName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: provider.loginIconSize, height: provider.loginIconSize)
-                        .frame(width: 22, height: 22)
-                        .accessibilityHidden(true)
-                }
-                Text("\(provider.displayName)로 시작하기")
-            }
         }
-        .buttonStyle(SocialLoginButtonStyle(fill: provider.loginFill, foreground: provider.loginForeground))
         .disabled(signingIn != nil)
     }
 
@@ -147,99 +128,9 @@ struct LoginView: View {
     private func signIn(with provider: SocialProvider) async {
         signingIn = provider
         defer { signingIn = nil }
-
-        do {
-            let result = try await AuthService.signIn(with: provider)
-            appSession.didSignIn(result)
-        } catch SocialLoginError.cancelled {
-            // 사용자가 창을 닫음 → 아무것도 안 함
-        } catch let error as APIError {
-            handle(error)
-        } catch {
-            toast = EGToast(error.localizedDescription)
-        }
-    }
-
-    private func handle(_ error: APIError) {
-        switch error.code {
-        case .userBlocked, .userWithdrawn:
-            // TODO: '계정 안내' 화면(AuthNotice)이 생기면 사유·차단 시점·복구 기한과 함께 그 화면으로 보냅니다
-            toast = EGToast(error.userMessage, duration: 5)
-        default:
-            guard error.kind != .cancelled else { return }
-            toast = EGToast(error.userMessage)
-        }
-    }
-}
-
-// MARK: - 소셜 버튼 모양
-
-/// 공통 버튼 규칙(갈색 테두리 + 단단한 그림자)에 제공자 브랜드 색을 입힌 버튼
-private struct SocialLoginButtonStyle: ButtonStyle {
-    let fill: Color
-    let foreground: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        SocialLoginButtonBody(configuration: configuration, fill: fill, foreground: foreground)
-    }
-}
-
-private struct SocialLoginButtonBody: View {
-    let configuration: ButtonStyle.Configuration
-    let fill: Color
-    let foreground: Color
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        let pressed = configuration.isPressed && isEnabled
-        let depth: CGFloat = 4
-
-        configuration.label
-            .font(.egBody(16, .bold, relativeTo: .headline))
-            .foregroundStyle(foreground)
-            .frame(maxWidth: .infinity)
-            .frame(height: 56)
-            .background(Capsule().fill(fill))
-            .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
-            .offset(y: pressed ? depth : 0)
-            .background(Capsule().fill(Color.EG.outline).offset(y: depth))
-            .opacity(isEnabled ? 1 : 0.6)
-            .contentShape(Capsule())
-            .animation(.easeOut(duration: 0.08), value: pressed)
-    }
-}
-
-private extension SocialProvider {
-    var loginFill: Color {
-        switch self {
-        case .kakao: return Color(hex: "#FEE500")
-        case .naver: return Color(hex: "#03C75A")
-        case .google: return .white
-        }
-    }
-
-    var loginForeground: Color {
-        switch self {
-        case .kakao: return Color(hex: "#191919")
-        case .naver: return Color(hex: "#0B2A16")
-        case .google: return .EG.textTitle
-        }
-    }
-
-    var loginIconName: String {
-        switch self {
-        case .kakao: return "login_icon_kakao"
-        case .naver: return "login_icon_naver"
-        case .google: return "login_icon_google"
-        }
-    }
-
-    var loginIconSize: CGFloat {
-        switch self {
-        case .kakao: return 22
-        case .naver: return 18
-        case .google: return 20
+        // 성공 → 탭/온보딩, 차단·탈퇴 → 계정 안내 화면, 그 밖의 실패 → 토스트
+        if let message = await SocialSignInFlow.signIn(with: provider, appSession: appSession) {
+            toast = EGToast(message)
         }
     }
 }

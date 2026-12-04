@@ -51,7 +51,10 @@ nonisolated enum APIDateCoding {
         }
         // 시간대가 없으면 KST. 소수 초는 자릿수가 들쭉날쭉하므로 떼고 따로 더함
         let parts = text.split(separator: ".", maxSplits: 1)
-        guard let base = localDateTimeFormatter.date(from: String(parts[0])) else { return nil }
+        var head = String(parts[0])
+        // Java LocalDateTime.toString()은 초가 0이면 "2026-11-20T14:20"처럼 초를 뺌 (오류 details 등)
+        if head.range(of: #"T\d{2}:\d{2}$"#, options: .regularExpression) != nil { head += ":00" }
+        guard let base = localDateTimeFormatter.date(from: head) else { return nil }
         guard parts.count == 2, let fraction = Double("0." + parts[1]) else { return base }
         return base.addingTimeInterval(fraction)
     }

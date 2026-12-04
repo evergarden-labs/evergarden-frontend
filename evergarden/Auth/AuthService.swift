@@ -47,13 +47,14 @@ enum AuthService {
         get async { await AuthSession.shared.isSignedIn }
     }
 
-    // MARK: - 내부
-
-    /// 마지막으로 로그인한 제공자 (로그아웃 시 그 SDK도 정리)
-    private static var lastProvider: SocialProvider? {
+    /// 마지막으로 로그인한 제공자. 로그아웃 시 그 SDK도 정리하고,
+    /// 로그인 중 탈퇴 상태가 되면 복구할 때 이 제공자로 다시 확인합니다
+    private(set) static var lastProvider: SocialProvider? {
         get { UserDefaults.standard.string(forKey: "auth.lastProvider").flatMap(SocialProvider.init(rawValue:)) }
         set { UserDefaults.standard.set(newValue?.rawValue, forKey: "auth.lastProvider") }
     }
+
+    // MARK: - 내부
 
     private static func socialAccessToken(for provider: SocialProvider) async throws -> String {
         switch provider {

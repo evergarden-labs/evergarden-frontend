@@ -89,6 +89,11 @@ extension Color {
         /// 오류가 난 입력칸 바탕
         static let errorInput = Color(hex: "#FFF6F4")
 
+        // MARK: 남색 장면 (계정 안내 머리, 타임캡슐 밤하늘)
+        static let navy = Color(hex: "#2E4F74")
+        /// 남색 위 보조 글자
+        static let onNavySecondary = Color(hex: "#DCE7F3")
+
         // MARK: 배지
         /// 알림 개수, D-day
         static let badge = Color(hex: "#C2554B")

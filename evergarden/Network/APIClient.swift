@@ -15,6 +15,7 @@
 //  - `requiresAuth` 요청에는 `RequestAuthenticator`가 준 액세스 토큰을 붙입니다.
 //  - 401 TOKEN_EXPIRED → 화면 없이 조용히 재발급하고 원래 요청을 한 번 더 보냅니다.
 //  - 그 밖의 401(재발급도 실패, TOKEN_INVALID 등) → 세션 만료로 알리고 오류를 그대로 던집니다.
+//  - 403 USER_BLOCKED · USER_WITHDRAWN → 계정 제한으로 알리고 오류를 그대로 던집니다.
 //
 import Foundation
 
@@ -27,6 +28,8 @@ nonisolated protocol RequestAuthenticator: Sendable {
     func refreshAccessToken(rejected: String?) async throws -> String
     /// 다시 로그인해야 하는 상태가 됨
     func sessionDidExpire() async
+    /// 쓰는 도중 계정이 차단·탈퇴 상태가 됨 (403 USER_BLOCKED · USER_WITHDRAWN)
+    func accountDidBecomeRestricted(_ error: ServerError) async
 }
 
 nonisolated final class APIClient: Sendable {
@@ -68,6 +71,13 @@ nonisolated final class APIClient: Sendable {
         do {
             return try await sendOnce(urlRequest, as: APIEnvelope<Payload, Meta>.self)
         } catch let error as APIError {
+            // 차단·탈퇴된 계정 → 계정 안내 화면으로 (디자인 '공통 오류': 차단·탈퇴는 계정 안내 화면)
+            if case .server(403, let serverError) = error,
+               serverError.code == .userBlocked || serverError.code == .userWithdrawn {
+                await authenticator.accountDidBecomeRestricted(serverError)
+                throw error
+            }
+
             guard case .server(401, let serverError) = error else { throw error }
 
             // 만료가 아닌 401은 재발급해도 소용없음 → 다시 로그인

@@ -20,6 +20,10 @@ struct RootView: View {
                 LoginView()
                     .transition(.opacity)
 
+            case .notice(let notice):
+                AccountNoticeView(notice: notice)
+                    .transition(.opacity)
+
             case .signedIn(needsOnboarding: true):
                 OnboardingView()
                     .transition(.opacity)

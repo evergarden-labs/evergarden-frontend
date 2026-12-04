@@ -51,13 +51,46 @@ nonisolated extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta 
 
 // MARK: - 오류 details 모양
 
-/// 403 USER_BLOCKED의 details (AUTH-06)
+/// 403 USER_BLOCKED의 details (AUTH-06). 백엔드가 비어 있게 보낼 수도 있어 모두 선택값
 nonisolated struct BlockedDetails: Decodable, Sendable {
     let reason: String?
     let blockedAt: Date?
 }
 
-/// 403 USER_WITHDRAWN의 details (ADR-054). 유예가 지났으면 nil
+/// 403 USER_WITHDRAWN의 details (ADR-054). 30일 유예가 지났으면 details 자체가 없음
 nonisolated struct WithdrawnDetails: Decodable, Sendable {
     let restorableUntil: Date?
+}
+
+// MARK: - 계정 안내 화면에 보여줄 상황
+
+/// 계정 안내 화면(AuthNotice)의 네 가지 상황 — AUTH-05 · 06 · 07
+nonisolated enum AccountNotice: Equatable, Sendable {
+    /// 탈퇴 후 30일 안 → 같은 소셜 계정으로 복구 가능
+    case restorable(until: Date?, provider: SocialProvider)
+    /// 탈퇴 후 30일이 지남 → 이 소셜 계정으로는 더 이상 로그인 못 함
+    case restoreExpired
+    /// 차단됨 (무기한, 해제될 때까지 — ADR-033)
+    case blocked(reason: String?, blockedAt: Date?)
+    /// 오래 쉬어서 로그인이 풀림
+    case sessionExpired
+
+    /// 403 USER_BLOCKED · USER_WITHDRAWN 오류를 안내 상황으로 바꿉니다. 해당 오류가 아니면 nil
+    /// - Parameter provider: 로그인을 시도한 소셜 제공자 (복구할 때 같은 계정으로 다시 확인)
+    init?(_ error: ServerError, provider: SocialProvider) {
+        let decoder = APIDateCoding.makeDecoder()
+        switch error.code {
+        case .userBlocked:
+            let details = error.details(as: BlockedDetails.self, using: decoder)
+            self = .blocked(reason: details?.reason, blockedAt: details?.blockedAt)
+        case .userWithdrawn:
+            if let until = error.details(as: WithdrawnDetails.self, using: decoder)?.restorableUntil {
+                self = .restorable(until: until, provider: provider)
+            } else {
+                self = .restoreExpired
+            }
+        default:
+            return nil
+        }
+    }
 }
