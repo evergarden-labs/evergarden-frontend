@@ -25,8 +25,12 @@ struct PlannerListView: View {
             .egPixelBackground(.planner)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: TripSummary.self) { trip in
-                // TODO: 4번 단계 — 일정 상세 화면(PlannerDetail)
-                TripDetailPlaceholder(trip: trip)
+                TripDetailView(model: TripDetailModel(tripId: trip.tripId),
+                               onChanged: { Task { await model.reload() } },
+                               onDeleted: { tripId in
+                                   model.remove(tripId: tripId)
+                                   toast = EGToast("일정을 삭제했어요")
+                               })
             }
         }
         .egToast($toast)
@@ -287,16 +291,6 @@ private struct FlowRow: Layout {
             rows.append(row)
         }
         return rows
-    }
-}
-
-/// 4번 단계(일정 상세)를 만들기 전까지 쓰는 임시 화면
-private struct TripDetailPlaceholder: View {
-    let trip: TripSummary
-
-    var body: some View {
-        EGEmptyStateView(title: trip.title, message: "일정 상세 화면은 다음 단계에서 만들어요.")
-            .egPixelBackground(.planner)
     }
 }
 
