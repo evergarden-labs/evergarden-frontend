@@ -18,6 +18,14 @@ struct MyPageView: View {
     @State private var isSigningOut = false
 
     var body: some View {
+        // 알림 화면으로 들어가려고 씌운 이동 틀 (마이페이지 본문은 아직 예전 화면이에요)
+        NavigationStack {
+            page
+                .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private var page: some View {
         ZStack {
             Color.egBase.ignoresSafeArea()
             
@@ -29,12 +37,20 @@ struct MyPageView: View {
                         .foregroundColor(.egFunctional)
                     Spacer()
                     
-                    // 설정 버튼 (추후 확장용)
-                    Button(action: { print("설정 이동") }) {
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 24))
-                            .foregroundColor(.egFunctional)
+                    // 알림 (NOTI-01) — 디자인 캔버스 '마이페이지' 오른쪽 위 종 버튼
+                    NavigationLink {
+                        NotificationListView()
+                    } label: {
+                        Image(systemName: "bell")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(Color.EG.textBody)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(Color.EG.surface))
+                            .overlay(Circle().stroke(Color.EG.outline, lineWidth: 2))
+                            .background(Circle().fill(Color.EG.outline).offset(y: 3))
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("알림")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
