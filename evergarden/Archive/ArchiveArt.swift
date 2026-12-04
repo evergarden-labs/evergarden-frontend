@@ -101,6 +101,11 @@ nonisolated enum PolaroidFrame: String, CaseIterable, Identifiable {
     var designKey: String { rawValue }
     var imageName: String { rawValue }
 
+    /// 틀 그림(102×120)에서 사진이 들어갈 투명한 자리 — 틀 크기에 대한 비율
+    static let photoHole = CGRect(x: 9.0 / 102, y: 9.0 / 120, width: 84.0 / 102, height: 84.0 / 120)
+    /// 틀 그림의 가로 ÷ 세로
+    static let aspectRatio: CGFloat = 102.0 / 120
+
     var name: String {
         switch self {
         case .white: "하양"
