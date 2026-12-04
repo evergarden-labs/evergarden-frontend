@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @State private var selectedTab: GardenTab = .garden
     @State private var currentArchiveCount = 0 // 앱의 핵심 데이터를 상위에서 통제
+    /// 상세 화면 등에서 `.egHidesTabBar()`로 하단 탭 바를 숨김
+    @State private var tabBar = EGTabBarVisibility()
     
     var body: some View {
         ZStack {
@@ -16,7 +18,7 @@ struct ContentView: View {
                     ArchiveView()
                     
                 case .planner:
-                    PlannerView()
+                    PlannerListView()
                         
                 case .timeCapsule:
                     TimeCapsuleView()
@@ -31,13 +33,17 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             
-            // 2. 커스텀 하단 바
-            VStack {
-                Spacer()
-                CustomBottomBar(selectedTab: $selectedTab)
+            // 2. 커스텀 하단 바 (상세 화면에서는 숨김)
+            if tabBar.isVisible {
+                VStack {
+                    Spacer()
+                    CustomBottomBar(selectedTab: $selectedTab)
+                }
+                .ignoresSafeArea(edges: .bottom)
+                .transition(.move(edge: .bottom))
             }
-            .ignoresSafeArea(edges: .bottom)
         }
+        .environment(tabBar)
         // 화면 전환 시 뜨는 빈 여백을 기본 바닐라 크림 색상으로 지정
         .background(Color.egBase.ignoresSafeArea())
     }
