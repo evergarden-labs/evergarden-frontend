@@ -204,7 +204,7 @@ final class NotificationListModel {
     }
 
     /// 상세를 받아 요약으로 들어가요 (목록에서 들어갈 때와 같은 화면)
-    private func open(archiveId: Int64) async {
+    func open(archiveId: Int64) async {
         do {
             openArchive = try await client.data(.archive(id: archiveId)).summary
         } catch let apiError as APIError {

@@ -49,6 +49,8 @@ struct ContentView: View {
         }
         .environment(tabBar)
         .environment(unreadNotifications)
+        // 알림에서 다른 탭으로 보낼 때 (타임캡슐 알림 → CAPSULE 탭)
+        .environment(\.selectTab, { tab in selectedTab = tab })
         // 앱이 켜질 때 · 다시 앞으로 올 때 안 읽은 개수를 새로 받아요 (푸시가 없어서)
         .task { await unreadNotifications.refresh() }
         .onChange(of: scenePhase) { _, phase in
@@ -58,6 +60,11 @@ struct ContentView: View {
         // 화면 전환 시 뜨는 빈 여백을 기본 바닐라 크림 색상으로 지정
         .background(Color.egBase.ignoresSafeArea())
     }
+}
+
+extension EnvironmentValues {
+    /// 하단 탭 바꾸기. 깊은 화면(알림 등)에서 다른 탭으로 보낼 때 써요
+    @Entry var selectTab: (GardenTab) -> Void = { _ in }
 }
 
 #Preview {

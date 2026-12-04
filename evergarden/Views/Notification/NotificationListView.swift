@@ -6,6 +6,7 @@
 //  마이페이지 오른쪽 위 종 버튼으로 들어와요. 최근 순, 안 읽은 알림은 진한 테두리 + 빨간 점
 //  누르면 읽음, 오른쪽 위 '모두 읽음' (NOTI-04)
 //  공동 편집 초대에는 수락 · 거절 (NOTI-02). 수락하면 그 아카이브로 들어가요
+//  눌러 이동: 아카이브 → 아카이브 화면 (수락한 초대만), 타임캡슐 → CAPSULE 탭, 경고 → 경고 안내 (NOTI-05)
 //
 import SwiftUI
 
@@ -14,6 +15,9 @@ struct NotificationListView: View {
     @State private var toast: EGToast?
     /// 거절 확인창에 띄울 초대
     @State private var declining: AppNotification?
+    /// 경고 안내로 띄울 알림
+    @State private var warning: AppNotification?
+    @Environment(\.selectTab) private var selectTab
     @Environment(\.dismiss) private var dismiss
     @Environment(UnreadNotifications.self) private var unread
 
@@ -41,6 +45,9 @@ struct NotificationListView: View {
         .navigationDestination(item: $model.openArchive) { archive in
             ArchiveDetailView(archive: archive)
         }
+        .sheet(item: $warning) { item in
+            WarningNoticeSheet(notification: item)
+        }
         .confirmationDialog("초대를 거절할까요?", isPresented: declineDialogShown, titleVisibility: .visible,
                             presenting: declining) { item in
             Button("거절하기", role: .destructive) {
@@ -49,6 +56,27 @@ struct NotificationListView: View {
             Button("취소", role: .cancel) {}
         } message: { _ in
             Text("거절하면 초대가 사라져요. 다시 함께하려면 새로 초대받아야 해요.")
+        }
+    }
+
+    /// 줄을 누르면 읽음으로 바꾸고 알림이 가리키는 곳으로
+    private func open(_ item: AppNotification) {
+        Task { await model.markRead(item) }
+        if item.type == .warning || item.targetType == .sanction {
+            warning = item
+            return
+        }
+        switch item.targetType {
+        case .archive:
+            // 초대는 수락한 뒤에만 들어갈 수 있어요. 답하기 전에는 줄 안의 버튼으로
+            if let invite = model.inviteState(of: item), invite != .answered(.accepted) { return }
+            guard let archiveId = item.targetId else { return }
+            Task { await model.open(archiveId: archiveId) }
+        case .timeCapsule:
+            // 캡슐 화면이 아직 연결 전이라 탭까지만 보내요
+            selectTab(.timeCapsule)
+        case .sanction, .unknown, nil:
+            break
         }
     }
 
@@ -138,7 +166,7 @@ struct NotificationListView: View {
                                     invite: model.inviteState(of: item),
                                     onAccept: { Task { await model.accept(item) } },
                                     onDecline: { declining = item },
-                                    onOpen: { Task { await model.markRead(item) } })
+                                    onOpen: { open(item) })
                     .task { await model.loadMoreIfNeeded(current: item) }
                 }
                 if model.isLoadingMore {
@@ -163,7 +191,7 @@ struct NotificationRow: View {
     var invite: InviteState? = nil
     var onAccept: () -> Void = {}
     var onDecline: () -> Void = {}
-    /// 줄을 눌렀을 때 (지금은 읽음)
+    /// 줄을 눌렀을 때 (읽음 + 이동)
     var onOpen: () -> Void = {}
 
     var body: some View {
