@@ -49,6 +49,8 @@ struct ArchiveDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .egHidesTabBar()
         .task { await model.load() }
+        // 함께 편집 중이면 실시간 알림을 받아요 (화면을 떠나면 끊고, 돌아오면 다시 받아요)
+        .task(id: model.detail?.collaborationStatus) { await model.runRealtime() }
         .onChange(of: model.transientMessage) { _, message in
             guard let message, !editing else { return }
             toast = EGToast(message)
@@ -57,8 +59,18 @@ struct ArchiveDetailView: View {
         .fullScreenCover(item: $viewing) { item in
             ArchiveMediaViewer(items: model.items, startId: item.itemId)
         }
+        .onChange(of: model.isReadOnly) { _, closed in
+            if closed { toast = EGToast("공동 편집이 끝났어요. 이제 보기만 할 수 있어요.") }
+        }
         .fullScreenCover(isPresented: $editing) {
-            ArchiveEditView(archive: model)
+            ArchiveEditView(archive: model, onLeftArchive: {
+                // 공동 편집에서 나감 → 꾸미기를 닫고, 닫히는 애니메이션 뒤 보기도 닫아 목록으로
+                editing = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    dismiss()
+                }
+            })
         }
         .navigationDestination(isPresented: $showTrip) {
             if let tripId = model.detail?.linkedTripId {
