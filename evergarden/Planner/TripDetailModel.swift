@@ -85,12 +85,52 @@ final class TripDetailModel {
 
     /// 같은 날 안에서 순서 바꾸기. 화면에 먼저 반영하고 저장하며, 실패하면 원래대로 되돌림
     func move(inDay dayNumber: Int, from source: IndexSet, to destination: Int) async throws {
-        guard let trip, !isEditingPlaces,
-              var places = trip.days.first(where: { $0.dayNumber == dayNumber })?.places else { return }
+        guard let trip, var places = trip.days.first(where: { $0.dayNumber == dayNumber })?.places else { return }
         places.move(fromOffsets: source, toOffset: destination)
-        let edited = trip.replacingPlaces(inDay: dayNumber, with: places)
-        guard edited != trip else { return }
+        try await saveOrder(trip.replacingPlaces([dayNumber: places]))
+    }
 
+    /// 두 날의 장소를 통째로 맞바꾸기. 바꾸기 전 일정을 돌려줌 (되돌리기용)
+    @discardableResult
+    func swapDays(_ first: Int, _ second: Int) async throws -> TripDetail? {
+        guard let trip, first != second,
+              let a = trip.days.first(where: { $0.dayNumber == first })?.places,
+              let b = trip.days.first(where: { $0.dayNumber == second })?.places,
+              !(a.isEmpty && b.isEmpty) else { return nil }
+        try await saveOrder(trip.replacingPlaces([first: b, second: a]))
+        return trip
+    }
+
+    /// 한 날의 장소를 전부 다른 날 끝에 붙이기. 바꾸기 전 일정을 돌려줌 (되돌리기용)
+    @discardableResult
+    func appendDay(_ source: Int, to target: Int) async throws -> TripDetail? {
+        guard let trip, source != target,
+              let moving = trip.days.first(where: { $0.dayNumber == source })?.places, !moving.isEmpty,
+              let existing = trip.days.first(where: { $0.dayNumber == target })?.places else { return nil }
+        try await saveOrder(trip.replacingPlaces([source: [], target: existing + moving]))
+        return trip
+    }
+
+    /// 날 바꾸기·붙이기를 되돌림 — 바꾸기 전 날짜·순서를 그대로 다시 저장.
+    /// 그사이 담거나 뺀 장소가 있어 되돌릴 수 없으면 false
+    func revertOrder(to snapshot: TripDetail) async throws -> Bool {
+        guard let trip else { return false }
+        // 그사이 담거나 뺀 장소가 있으면 예전 순서로 못 돌림 (서버가 전부를 받아야 함)
+        let current = Set(trip.allPlaces.map(\.tripPlaceId))
+        guard current == Set(snapshot.allPlaces.map(\.tripPlaceId)) else { return false }
+        let byId = Dictionary(uniqueKeysWithValues: trip.allPlaces.map { ($0.tripPlaceId, $0) })
+        var placesByDay: [Int: [TripPlace]] = [:]
+        for day in trip.days {
+            placesByDay[day.dayNumber] = snapshot.days.first { $0.dayNumber == day.dayNumber }?
+                .places.compactMap { byId[$0.tripPlaceId] } ?? []
+        }
+        try await saveOrder(trip.replacingPlaces(placesByDay))
+        return true
+    }
+
+    /// 담긴 장소 전부의 날짜·순서를 저장. 화면에 먼저 반영하고, 실패하면 원래대로 되돌림
+    private func saveOrder(_ edited: TripDetail) async throws {
+        guard let trip, !isEditingPlaces, edited != trip else { return }
         isEditingPlaces = true
         defer { isEditingPlaces = false }
         self.trip = edited
@@ -126,7 +166,7 @@ final class TripDetailModel {
               let places = trip.days.first(where: { $0.dayNumber == stop.dayNumber })?.places else { return }
         isEditingPlaces = true
         defer { isEditingPlaces = false }
-        self.trip = trip.replacingPlaces(inDay: stop.dayNumber, with: places.filter { $0.id != stop.id })
+        self.trip = trip.replacingPlaces([stop.dayNumber: places.filter { $0.id != stop.id }])
         do {
             try await client.execute(.removeTripPlace(tripId: tripId, tripPlaceId: stop.tripPlaceId))
         } catch let apiError as APIError where apiError.code == .tripPlaceNotFound {
@@ -163,12 +203,12 @@ final class TripDetailModel {
 // MARK: - 기간을 줄일 때 미리 막기 (ADR-041)
 
 extension TripDetail {
-    /// 한 날의 장소 목록만 바꾼 사본 (순서는 1부터 다시 매김). 화면에 먼저 반영할 때 씀
-    func replacingPlaces(inDay dayNumber: Int, with places: [TripPlace]) -> TripDetail {
+    /// 몇몇 날의 장소 목록을 바꾼 사본 (그날 순서는 1부터 다시 매김). 화면에 먼저 반영할 때 씀
+    func replacingPlaces(_ placesByDay: [Int: [TripPlace]]) -> TripDetail {
         let newDays = days.map { day -> TripDay in
-            guard day.dayNumber == dayNumber else { return day }
+            guard let places = placesByDay[day.dayNumber] else { return day }
             let renumbered = places.enumerated().map { index, stop in
-                TripPlace(tripPlaceId: stop.tripPlaceId, place: stop.place, dayNumber: dayNumber,
+                TripPlace(tripPlaceId: stop.tripPlaceId, place: stop.place, dayNumber: day.dayNumber,
                           sortOrder: index + 1, memo: stop.memo)
             }
             return TripDay(dayNumber: day.dayNumber, date: day.date, places: renumbered)

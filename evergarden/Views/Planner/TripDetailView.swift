@@ -223,9 +223,34 @@ struct TripDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
+                    // 꾹 누르면 이 날 장소를 통째로 다른 날과 바꾸거나 옮김 (보이스오버에서는 동작 목록으로)
+                    .contentShape(.contextMenuPreview, Capsule())
+                    .contextMenu { dayMenu(day) }
                 }
             }
             .padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder
+    private func dayMenu(_ day: TripDay) -> some View {
+        let others = model.days.filter { $0.dayNumber != day.dayNumber }
+        ForEach(others) { other in
+            Section("\(other.dayNumber)일차 \(other.date.monthDay)") {
+                Button {
+                    Task { await swapDays(day.dayNumber, other.dayNumber) }
+                } label: {
+                    Label("\(other.dayNumber)일차와 바꾸기", systemImage: "arrow.left.arrow.right")
+                }
+                .disabled(day.places.isEmpty && other.places.isEmpty)
+
+                Button {
+                    Task { await appendDay(day.dayNumber, to: other.dayNumber) }
+                } label: {
+                    Label("\(other.dayNumber)일차 뒤로 모두 옮기기", systemImage: "arrow.turn.down.right")
+                }
+                .disabled(day.places.isEmpty)
+            }
         }
     }
 
@@ -321,6 +346,43 @@ struct TripDetailView: View {
             onChanged()
         } catch let error as APIError {
             if error.kind != .cancelled { toast = EGToast("순서를 바꾸지 못했어요. \(error.userMessage)") }
+        } catch {}
+    }
+
+    private func swapDays(_ first: Int, _ second: Int) async {
+        do {
+            guard let before = try await model.swapDays(first, second) else { return }
+            onChanged()
+            toast = EGToast("\(first)일차와 \(second)일차를 바꿨어요", actionTitle: "되돌리기", duration: 6) {
+                Task { await revertOrder(to: before) }
+            }
+        } catch let error as APIError {
+            if error.kind != .cancelled { toast = EGToast("날을 바꾸지 못했어요. \(error.userMessage)") }
+        } catch {}
+    }
+
+    private func appendDay(_ source: Int, to target: Int) async {
+        do {
+            guard let before = try await model.appendDay(source, to: target) else { return }
+            onChanged()
+            toast = EGToast("\(source)일차 장소를 \(target)일차 뒤로 옮겼어요", actionTitle: "되돌리기", duration: 6) {
+                Task { await revertOrder(to: before) }
+            }
+        } catch let error as APIError {
+            if error.kind != .cancelled { toast = EGToast("장소를 옮기지 못했어요. \(error.userMessage)") }
+        } catch {}
+    }
+
+    private func revertOrder(to snapshot: TripDetail) async {
+        do {
+            if try await model.revertOrder(to: snapshot) {
+                onChanged()
+                toast = EGToast("되돌렸어요")
+            } else {
+                toast = EGToast("그사이 장소가 바뀌어서 되돌릴 수 없어요")
+            }
+        } catch let error as APIError {
+            if error.kind != .cancelled { toast = EGToast("되돌리지 못했어요. \(error.userMessage)") }
         } catch {}
     }
 
