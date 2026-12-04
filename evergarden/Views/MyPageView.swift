@@ -16,6 +16,7 @@ struct MyPageView: View {
 
     @Environment(AppSession.self) private var appSession
     @State private var isSigningOut = false
+    @Environment(UnreadNotifications.self) private var unread
 
     var body: some View {
         // 알림 화면으로 들어가려고 씌운 이동 틀 (마이페이지 본문은 아직 예전 화면이에요)
@@ -48,9 +49,16 @@ struct MyPageView: View {
                             .background(Circle().fill(Color.EG.surface))
                             .overlay(Circle().stroke(Color.EG.outline, lineWidth: 2))
                             .background(Circle().fill(Color.EG.outline).offset(y: 3))
+                            .overlay(alignment: .topTrailing) {
+                                if let badge = unread.badgeText {
+                                    EGCountBadge(text: badge)
+                                        .offset(x: 4, y: -4)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("알림")
+                    .accessibilityValue(unread.badgeText.map { "안 읽은 알림 \($0)개" } ?? "")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
@@ -313,4 +321,5 @@ struct EditProfileView: View {
 #Preview {
     MyPageView()
         .environment(AppSession())
+        .environment(UnreadNotifications())
 }

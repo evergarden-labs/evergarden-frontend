@@ -5,6 +5,9 @@ struct ContentView: View {
     @State private var currentArchiveCount = 0 // 앱의 핵심 데이터를 상위에서 통제
     /// 상세 화면 등에서 `.egHidesTabBar()`로 하단 탭 바를 숨김
     @State private var tabBar = EGTabBarVisibility()
+    /// 안 읽은 알림 개수 — 종 버튼 · MY MENU 탭 배지 (NOTI-06)
+    @State private var unreadNotifications = UnreadNotifications()
+    @Environment(\.scenePhase) private var scenePhase
     
     var body: some View {
         ZStack {
@@ -37,13 +40,21 @@ struct ContentView: View {
             if tabBar.isVisible {
                 VStack {
                     Spacer()
-                    CustomBottomBar(selectedTab: $selectedTab)
+                    CustomBottomBar(selectedTab: $selectedTab,
+                                    badges: [.myMenu: unreadNotifications.badgeText].compactMapValues { $0 })
                 }
                 .ignoresSafeArea(edges: .bottom)
                 .transition(.move(edge: .bottom))
             }
         }
         .environment(tabBar)
+        .environment(unreadNotifications)
+        // 앱이 켜질 때 · 다시 앞으로 올 때 안 읽은 개수를 새로 받아요 (푸시가 없어서)
+        .task { await unreadNotifications.refresh() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await unreadNotifications.refresh() }
+        }
         // 화면 전환 시 뜨는 빈 여백을 기본 바닐라 크림 색상으로 지정
         .background(Color.egBase.ignoresSafeArea())
     }
