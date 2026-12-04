@@ -4,7 +4,7 @@
 //
 //  일정 상세 · PLAN-03 — 디자인 캔버스 '3 플래너 › PlannerDetail'
 //  - 위: 코스 지도 (PLAN-10) — 그날 동선 · 구간 직선거리 · 이동 반경 · 총 이동 요약 · 축척
-//  - 아래 시트: 제목 · 일자 탭 · 장소 목록(구간 직선거리, 누르면 장소 상세) · 장소 검색 · AI 순서 정리
+//  - 아래 시트: 제목 · 일자 탭 · 장소 목록(구간 직선거리, 누르면 장소 상세) · 장소 검색 · 주변 추천 · AI 순서 정리
 //  - 연필 버튼: 일정 수정 시트 (이름 · 기간 · 여행지 · 삭제)
 //
 import MapKit
@@ -25,6 +25,8 @@ struct TripDetailView: View {
     /// '다른 날로'를 눌러 옮길 날을 고르는 중인 장소 (날이 셋 이상일 때)
     @State private var movingStop: TripPlace?
     @Namespace private var mapScope
+    @State private var showNearby = false
+    @State private var showArrange = false
     @Environment(\.dismiss) private var dismiss
 
     init(model: TripDetailModel, onChanged: @escaping () -> Void = {}, onDeleted: @escaping (Int64) -> Void = { _ in }) {
@@ -98,6 +100,27 @@ struct TripDetailView: View {
                 }
             }
             Button("취소", role: .cancel) {}
+        }
+        .navigationDestination(isPresented: $showNearby) {
+            if let day = model.currentDay {
+                NearbyPlacesView(model: NearbyPlacesModel(tripId: model.tripId, day: day)) { added in
+                    Task {
+                        await model.load()
+                        onChanged()
+                        toast = EGToast("\(day.dayNumber)일차에 \(added)곳을 담았어요")
+                    }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $showArrange) {
+            AutoArrangeView(model: AutoArrangeModel(detail: model)) { day, snapshot, before, after in
+                model.selectedDay = day
+                onChanged()
+                toast = EGToast("\(day)일차 순서를 바꿨어요 · \(GeoDistance.text(meters: before)) → \(GeoDistance.text(meters: after))",
+                                actionTitle: "되돌리기", duration: 6) {
+                    Task { await revertOrder(to: snapshot) }
+                }
+            }
         }
         .navigationDestination(item: $openedStop) { place in
             PlaceDetailView(placeId: place.placeId, summary: place)
@@ -176,18 +199,7 @@ struct TripDetailView: View {
         .padding(.top, 18)
         .padding(.horizontal, 20)
         .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(
-            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
-                .fill(Color.EG.background)
-                .ignoresSafeArea(edges: .bottom)
-        )
-        .overlay(alignment: .top) {
-            UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
-                .stroke(Color.EG.outline, lineWidth: 3)
-                .frame(height: 60)
-                .mask(alignment: .top) { Rectangle().frame(height: 31) }
-        }
+        .plannerMapSheet()
     }
 
     private func header(_ trip: TripDetail) -> some View {
@@ -444,10 +456,7 @@ struct TripDetailView: View {
             Button("+ 장소 검색") { showSearch = true }
             .buttonStyle(.eg(.secondary, size: .small, fullWidth: true))
 
-            Button("주변 5km 추천") {
-                // TODO: 8번 단계 — 주변 추천
-                toast = EGToast("주변 추천은 곧 추가돼요.")
-            }
+            Button("주변 5km 추천") { showNearby = true }
             .buttonStyle(.eg(.secondary, size: .small, fullWidth: true))
             .disabled(model.currentDay?.places.isEmpty ?? true)
         }
@@ -464,10 +473,7 @@ struct TripDetailView: View {
                     .foregroundStyle(Color.EG.greenText)
             }
             Spacer(minLength: 0)
-            Button("미리보기") {
-                // TODO: 8번 단계 — AI 순서 정리
-                toast = EGToast("AI 순서 정리는 곧 추가돼요.")
-            }
+            Button("미리보기") { showArrange = true }
             .buttonStyle(.eg(.confirm, size: .small))
             // 장소가 하나도 없으면 서버가 400으로 거부함 (명세에는 없음, 백엔드에 전달함)
             .disabled(!model.hasAnyPlace)

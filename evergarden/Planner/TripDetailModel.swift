@@ -111,6 +111,17 @@ final class TripDetailModel {
         return trip
     }
 
+    /// 그날 순서를 통째로 바꿈 (AI 순서 정리 적용). 바꾸기 전 일정을 돌려줌 (되돌리기용).
+    /// 그사이 그날 장소가 바뀌어 순서가 맞지 않으면 nil
+    @discardableResult
+    func applyOrder(inDay dayNumber: Int, tripPlaceIds: [Int64]) async throws -> TripDetail? {
+        guard let trip, let places = trip.days.first(where: { $0.dayNumber == dayNumber })?.places else { return nil }
+        let byId = Dictionary(uniqueKeysWithValues: places.map { ($0.tripPlaceId, $0) })
+        guard tripPlaceIds.count == places.count, Set(tripPlaceIds) == Set(byId.keys) else { return nil }
+        try await saveOrder(trip.replacingPlaces([dayNumber: tripPlaceIds.compactMap { byId[$0] }]))
+        return trip
+    }
+
     /// 날 바꾸기·붙이기를 되돌림 — 바꾸기 전 날짜·순서를 그대로 다시 저장.
     /// 그사이 담거나 뺀 장소가 있어 되돌릴 수 없으면 false
     func revertOrder(to snapshot: TripDetail) async throws -> Bool {
