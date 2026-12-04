@@ -78,6 +78,79 @@ final class TripDetailModel {
         try await client.execute(.deleteTrip(id: tripId))
     }
 
+    // MARK: - 담긴 장소 순서 바꾸기 · 다른 날로 옮기기 · 빼기 (PLAN-04)
+
+    /// 순서를 바꾸거나 옮기는 중 — 끝날 때까지 다음 편집은 막음
+    private(set) var isEditingPlaces = false
+
+    /// 같은 날 안에서 순서 바꾸기. 화면에 먼저 반영하고 저장하며, 실패하면 원래대로 되돌림
+    func move(inDay dayNumber: Int, from source: IndexSet, to destination: Int) async throws {
+        guard let trip, !isEditingPlaces,
+              var places = trip.days.first(where: { $0.dayNumber == dayNumber })?.places else { return }
+        places.move(fromOffsets: source, toOffset: destination)
+        let edited = trip.replacingPlaces(inDay: dayNumber, with: places)
+        guard edited != trip else { return }
+
+        isEditingPlaces = true
+        defer { isEditingPlaces = false }
+        self.trip = edited
+        do {
+            // 서버는 담긴 장소 전부를 받아야 함 (일부만 보내면 400)
+            let items = edited.days.flatMap { day in
+                day.places.enumerated().map { index, stop in
+                    TripPlaceOrderBody.Item(tripPlaceId: stop.tripPlaceId, dayNumber: day.dayNumber, sortOrder: index + 1)
+                }
+            }
+            apply(try await client.data(.reorderTripPlaces(tripId: tripId, TripPlaceOrderBody(items: items))))
+        } catch {
+            self.trip = trip
+            // 그사이 다른 곳에서 바뀌었을 수 있으니 서버 기준으로 다시 맞춤
+            await load()
+            throw error
+        }
+    }
+
+    /// 다른 날 맨 끝으로 옮기기
+    func move(_ stop: TripPlace, toDay dayNumber: Int) async throws {
+        guard !isEditingPlaces, stop.dayNumber != dayNumber else { return }
+        isEditingPlaces = true
+        defer { isEditingPlaces = false }
+        _ = try await client.data(.updateTripPlace(tripId: tripId, tripPlaceId: stop.tripPlaceId,
+                                                   TripPlaceUpdateBody(dayNumber: dayNumber)))
+        await load()
+    }
+
+    /// 일정에서 빼기. 화면에서 먼저 지우고, 실패하면 다시 불러옴
+    func remove(_ stop: TripPlace) async throws {
+        guard let trip, !isEditingPlaces,
+              let places = trip.days.first(where: { $0.dayNumber == stop.dayNumber })?.places else { return }
+        isEditingPlaces = true
+        defer { isEditingPlaces = false }
+        self.trip = trip.replacingPlaces(inDay: stop.dayNumber, with: places.filter { $0.id != stop.id })
+        do {
+            try await client.execute(.removeTripPlace(tripId: tripId, tripPlaceId: stop.tripPlaceId))
+        } catch let apiError as APIError where apiError.code == .tripPlaceNotFound {
+            // 이미 빠져 있음 — 뺀 것으로 봄
+        } catch {
+            self.trip = trip
+            await load()
+            throw error
+        }
+        await load()
+    }
+
+    /// 방금 뺀 장소를 같은 날 같은 자리에 다시 담기 ('되돌리기')
+    func restore(_ stop: TripPlace) async throws {
+        guard !isEditingPlaces else { return }
+        isEditingPlaces = true
+        defer { isEditingPlaces = false }
+        let dayCount = days.first { $0.dayNumber == stop.dayNumber }?.places.count ?? 0
+        _ = try await client.data(.addTripPlace(tripId: tripId, TripPlaceCreateBody(
+            placeId: stop.place.placeId, dayNumber: stop.dayNumber,
+            sortOrder: min(stop.sortOrder, dayCount + 1), memo: stop.memo)))
+        await load()
+    }
+
     private func apply(_ detail: TripDetail) {
         trip = detail
         // 기간이 줄어 보던 날이 사라졌으면 1일차로
@@ -90,6 +163,22 @@ final class TripDetailModel {
 // MARK: - 기간을 줄일 때 미리 막기 (ADR-041)
 
 extension TripDetail {
+    /// 한 날의 장소 목록만 바꾼 사본 (순서는 1부터 다시 매김). 화면에 먼저 반영할 때 씀
+    func replacingPlaces(inDay dayNumber: Int, with places: [TripPlace]) -> TripDetail {
+        let newDays = days.map { day -> TripDay in
+            guard day.dayNumber == dayNumber else { return day }
+            let renumbered = places.enumerated().map { index, stop in
+                TripPlace(tripPlaceId: stop.tripPlaceId, place: stop.place, dayNumber: dayNumber,
+                          sortOrder: index + 1, memo: stop.memo)
+            }
+            return TripDay(dayNumber: day.dayNumber, date: day.date, places: renumbered)
+        }
+        return TripDetail(tripId: tripId, title: title, startDate: startDate, endDate: endDate, status: status,
+                          regions: regions, placeCount: newDays.reduce(0) { $0 + $1.places.count },
+                          thumbnailUrl: thumbnailUrl, linkedArchiveId: linkedArchiveId, days: newDays,
+                          originTripId: originTripId)
+    }
+
     /// 새 기간이면 사라지는 날 중 장소가 담긴 날 (dayNumber, 장소 수). 비어 있으면 줄여도 됨
     func displacedDays(newStart: DateOnly, newEnd: DateOnly) -> [(dayNumber: Int, placeCount: Int)] {
         let newLength = newStart.days(until: newEnd) + 1
