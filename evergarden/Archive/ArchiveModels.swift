@@ -6,7 +6,7 @@
 //  필드 이름은 백엔드 DTO와 같습니다.
 //
 //  - 여행 기간(startDate/endDate)은 서버가 담긴 사진의 촬영 시각으로 계산해요. 입력받지 않아요 (ADR-030)
-//  - 배치(layout)는 캔버스 폭을 1.0으로 본 비율이에요. rotation은 시계 방향 각도(도)
+//  - 배치(layout)는 쪽(page) 안에서의 비율이에요(ADR-076). rotation은 시계 방향 각도(도)
 //  - 디자인 · 스티커 그림은 키만 오가요. 그림 찾기는 ArchiveArt.swift (ADR-071, ADR-072)
 //
 import Foundation
@@ -161,20 +161,25 @@ nonisolated enum MediaLimit {
 
 // MARK: - 배치 · 항목 · 스티커
 
-/// 테마 캔버스 위 배치. 좌표 · 크기는 캔버스 폭 = 1.0 비율, rotation은 시계 방향(도)
+/// 테마 캔버스 위 배치. rotation은 시계 방향(도)
+/// - page: 놓인 쪽(0부터, 최대 99 · ADR-076). 서버는 늘 보내고, 요청에서 빼면 0이에요.
+///   보낼 때 nil이면 필드를 빼요
+/// - x · width는 그 쪽 폭에 대한 비율, y · height는 그 쪽 높이에 대한 비율(0 ~ 1)
 nonisolated struct ArchiveLayout: Codable, Hashable, Sendable {
     var x: Double
     var y: Double
     var width: Double
     var height: Double
     var rotation: Double = 0
+    var page: Int? = nil
 
-    init(x: Double, y: Double, width: Double, height: Double, rotation: Double = 0) {
+    init(x: Double, y: Double, width: Double, height: Double, rotation: Double = 0, page: Int? = nil) {
         self.x = x
         self.y = y
         self.width = width
         self.height = height
         self.rotation = rotation
+        self.page = page
     }
 
     init(from decoder: Decoder) throws {
@@ -184,9 +189,10 @@ nonisolated struct ArchiveLayout: Codable, Hashable, Sendable {
         width = try container.decode(Double.self, forKey: .width)
         height = try container.decode(Double.self, forKey: .height)
         rotation = try container.decodeIfPresent(Double.self, forKey: .rotation) ?? 0
+        page = try container.decodeIfPresent(Int.self, forKey: .page)
     }
 
-    private enum CodingKeys: String, CodingKey { case x, y, width, height, rotation }
+    private enum CodingKeys: String, CodingKey { case x, y, width, height, rotation, page }
 }
 
 /// 아카이브에 놓인 사진 · 영상 한 건. 같은 사진을 두 번 놓으면 itemId가 달라요
@@ -360,7 +366,8 @@ nonisolated struct ArchiveUpdateBody: Encodable, Sendable {
     }
 }
 
-/// POST /archives/{id}/items — 1 ~ 20개. layout을 빼면 서버가 테마 기본 배치를 채워요
+/// POST /archives/{id}/items — 1 ~ 20개. layout을 빼면 서버가 한 쪽에 3장씩 기본 배치를 채워요(ADR-076).
+/// 앱은 테마 장수에 맞춘 쪽 · 자리를 보내요(ArchiveSlots.newLayouts)
 nonisolated struct ArchiveItemsAddBody: Encodable, Sendable {
     struct Item: Encodable, Sendable {
         let mediaId: Int64

@@ -342,3 +342,71 @@ extension ArchiveTheme {
         }
     }
 }
+
+// MARK: - 상세 화면 색 (ArchiveDetail · ArchiveAlbum · ArchivePolaroid · ArchiveScrapbook 디자인)
+
+nonisolated extension ArchiveCover {
+    /// 상세 머리띠 색 — 디자인의 표지 base 색 (그림에서 뽑은 color보다 한 톤 진해요)
+    var headerColor: Color {
+        switch self {
+        case .forest: Color(hex: "#4E7A45")
+        case .sea: Color(hex: "#2F5B8A")
+        case .sunset: Color(hex: "#D8744E")
+        case .blossom: Color(hex: "#E59AA6")
+        case .night: Color(hex: "#2C2F57")
+        case .tangerine: Color(hex: "#E9A93F")
+        case .maple: Color(hex: "#9C3B2E")
+        case .snow: Color(hex: "#9FB7C9")
+        }
+    }
+
+    /// 앨범 속지 바탕색 (그 위에 paper_* 무늬를 깔아요)
+    var pageColor: Color {
+        switch self {
+        case .forest: Color(hex: "#F3EEDC")
+        case .sea: Color(hex: "#EEF3F3")
+        case .sunset: Color(hex: "#FBEFE2")
+        case .blossom: Color(hex: "#FBF1F0")
+        case .night: Color(hex: "#33302B")
+        case .tangerine: Color(hex: "#FBF3E2")
+        case .maple: Color(hex: "#F5ECE0")
+        case .snow: Color(hex: "#F2F5F7")
+        }
+    }
+
+    /// 속지가 어두운지 (밤하늘) — 글자를 밝게
+    var hasDarkPage: Bool { self == .night }
+}
+
+/// 테마별 상세 화면 바탕 · 머리띠
+nonisolated struct ArchiveDetailStyle {
+    let headerColor: Color
+    /// 머리띠에 빗금 무늬 (책)
+    let headerStripes: Bool
+    let background: Color
+    let backdrop: ArchiveBackdrop?
+    /// "BOOK · 책"
+    let badge: String
+
+    init(theme: ArchiveTheme, designKey: String) {
+        let cover = ArchiveCover(designKey: designKey)
+        switch theme {
+        case .book:
+            self.init(cover.headerColor, stripes: true, Color(hex: "#B98456"), .shelf, "BOOK · 책")
+        case .album:
+            self.init(cover.headerColor, stripes: false, Color(hex: "#B98456"), .shelf, "ALBUM · 앨범")
+        case .polaroid:
+            self.init(Color(hex: "#4F8A8B"), stripes: false, Color(hex: "#EDE6DA"), nil, "POLAROID · 폴라로이드")
+        case .scrapbook:
+            self.init(Color(hex: "#7A5C3E"), stripes: false, Color(hex: "#8A5A36"), .shelf, "SCRAPBOOK · 스크랩북")
+        }
+    }
+
+    private init(_ header: Color, stripes: Bool, _ background: Color, _ backdrop: ArchiveBackdrop?, _ badge: String) {
+        headerColor = header
+        headerStripes = stripes
+        self.background = background
+        self.backdrop = backdrop
+        self.badge = badge
+    }
+}

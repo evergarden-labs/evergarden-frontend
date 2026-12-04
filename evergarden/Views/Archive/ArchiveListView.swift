@@ -7,7 +7,6 @@
 //  - 아래: 나무 책장. 테마마다 한 칸 — 책은 책등, 폴라로이드는 사진 카드, 앨범은 앞표지, 스크랩북은 코르크 카드
 //  - 공동 편집 중이면 초록 배지, 끝났으면 '종료 · 보기만'
 //
-import PhotosUI
 import SwiftUI
 
 struct ArchiveListView: View {
@@ -35,7 +34,7 @@ struct ArchiveListView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ArchiveSummary.self) { archive in
                 // 상세 화면은 6단계에서 테마별로 만들어요
-                ArchiveDetailPlaceholder(archive: archive)
+                ArchiveDetailView(archive: archive)
             }
         }
         .egToast($toast)
@@ -503,118 +502,6 @@ private struct ScrapbookItem: View {
 }
 
 // MARK: - 상세 자리 (6단계에서 테마별 상세로 바뀜)
-
-/// 상세 화면(6단계)이 생기기 전 임시 화면 — 사진 넣기(5단계)를 여기서 확인해요
-private struct ArchiveDetailPlaceholder: View {
-    let archive: ArchiveSummary
-    @Environment(\.dismiss) private var dismiss
-    @State private var detail: ArchiveDetail?
-    @State private var loadError: APIError?
-    @State private var picked: [PhotosPickerItem] = []
-    @State private var upload = ArchiveMediaUpload()
-    @State private var lastPicked: [PhotosPickerItem] = []
-    @State private var showCard = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .bold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("뒤로")
-                Text(archive.title).font(.egDisplay(22)).lineLimit(1)
-                Spacer()
-                PhotosPicker(selection: $picked, maxSelectionCount: MediaLimit.batch,
-                             selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
-                             preferredItemEncoding: .current) {
-                    Text("+ 사진 넣기")
-                }
-                .buttonStyle(.eg(.primary, size: .small))
-                .disabled(upload.isRunning || detail?.isReadOnly == true)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("\(archive.theme.name) · 사진 \(detail?.items.count ?? archive.itemCount)장 · 상세 화면은 곧 열려요")
-                        .font(.egBody(12))
-                        .foregroundStyle(Color.EG.textSecondary)
-                    if let detail {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                            ForEach(detail.items) { item in
-                                AsyncImage(url: item.media.previewUrl) { image in
-                                    image.resizable().scaledToFill()
-                                } placeholder: {
-                                    Color.EG.surfaceMuted
-                                }
-                                .frame(minWidth: 0, maxWidth: .infinity)
-                                .aspectRatio(1, contentMode: .fit)
-                                .clipped()
-                                .overlay(alignment: .bottomTrailing) {
-                                    if item.media.type == .video {
-                                        Image(systemName: "video.fill").font(.system(size: 11))
-                                            .foregroundStyle(.white).padding(5)
-                                    }
-                                }
-                            }
-                        }
-                    } else if let loadError {
-                        Text(loadError.userMessage).font(.egBody(13))
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 140)
-            }
-        }
-        .foregroundStyle(Color.EG.textBody)
-        .egPixelBackground(.archive)
-        .overlay(alignment: .bottom) {
-            if showCard {
-                ArchiveUploadCard(upload: upload,
-                                  onRetry: { start(lastPicked) },
-                                  onClose: { showCard = false; upload.reset() })
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: showCard)
-        .toolbar(.hidden, for: .navigationBar)
-        .egHidesTabBar()
-        .task { await load() }
-        .onChange(of: picked) { _, items in
-            guard !items.isEmpty else { return }
-            picked = []
-            start(items)
-        }
-    }
-
-    private func start(_ items: [PhotosPickerItem]) {
-        lastPicked = items
-        showCard = true
-        Task {
-            let needsCover = (detail?.coverImageUrl ?? archive.coverImageUrl) == nil
-            let added = await upload.run(items, archiveId: archive.archiveId, needsCover: needsCover)
-            if !added.isEmpty { await load() }
-        }
-    }
-
-    private func load() async {
-        do {
-            detail = try await APIClient.shared.data(.archive(id: archive.archiveId))
-            loadError = nil
-        } catch let error as APIError {
-            if error.kind != .cancelled { loadError = error }
-        } catch {}
-    }
-}
 
 // MARK: - 미리보기
 

@@ -93,8 +93,10 @@ final class ArchiveMediaUpload {
     /// 고른 항목을 올리고 아카이브에 담음. 담긴 항목을 돌려줘요 (실패하면 빈 배열)
     /// - needsCover: 아카이브에 대표 사진이 없으면 true — 처음 담긴 사진을 대표로 정해요
     ///   (서버는 대표를 자동으로 정하지 않아서, 안 정하면 책장에 빈 표지로 보여요)
+    /// - layouts: 실제로 담기는 장수를 받아 쪽 · 자리를 돌려줘요. 빈 배열이면 서버 기본 배치
     @discardableResult
-    func run(_ items: [PhotosPickerItem], archiveId: Int64, needsCover: Bool = false) async -> [ArchiveItem] {
+    func run(_ items: [PhotosPickerItem], archiveId: Int64, needsCover: Bool = false,
+             layouts: (Int) -> [ArchiveLayout] = { _ in [] }) async -> [ArchiveItem] {
         guard !items.isEmpty, !isRunning else { return [] }
         reset()
         total = min(items.count, MediaLimit.batch)
@@ -172,7 +174,11 @@ final class ArchiveMediaUpload {
             }
 
             // 5. 아카이브에 담기
-            added = try await client.data(.addArchiveItems(archiveId: archiveId, ready.map { .init(mediaId: $0) }))
+            let placed = layouts(ready.count)
+            let bodies = ready.enumerated().map { index, mediaId in
+                ArchiveItemsAddBody.Item(mediaId: mediaId, layout: index < placed.count ? placed[index] : nil)
+            }
+            added = try await client.data(.addArchiveItems(archiveId: archiveId, bodies))
             // 대표 사진 — 영상은 대표가 될 수 없어요. 실패해도 담기는 끝났으니 넘어감
             if needsCover, let first = added.first(where: { $0.media.type == .image }) {
                 _ = try? await client.data(.setArchiveCover(id: archiveId, itemId: first.itemId))
