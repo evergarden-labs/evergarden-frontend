@@ -92,7 +92,8 @@ nonisolated struct PostDetail: Decodable, Hashable, Sendable, Identifiable {
     let content: String
     let thumbnailUrl: URL?
     var likeCount: Int
-    let commentCount: Int
+    /// 대댓글 포함. 댓글을 달거나 답글을 지우면 화면에서 바로 고쳐요
+    var commentCount: Int
     var likedByMe: Bool
     let regions: [RegionSummary]
     let createdAt: Date
@@ -130,6 +131,66 @@ nonisolated struct LikeResult: Decodable, Hashable, Sendable {
 }
 
 nonisolated struct PostUpdateBody: Encodable, Sendable {
+    let content: String
+}
+
+/// 댓글 · 대댓글 상태
+nonisolated enum CommentStatus: String, Decodable, Hashable, Sendable {
+    case active = "ACTIVE"
+    case deleted = "DELETED"
+}
+
+/// 대댓글 (COMM-14). 지운 대댓글은 목록에서 아예 빠져요
+nonisolated struct PostReply: Decodable, Hashable, Sendable, Identifiable {
+    let replyId: Int64
+    let parentCommentId: Int64
+    let author: PostAuthor
+    /// 지웠으면 nil
+    var content: String?
+    var status: CommentStatus
+    let createdAt: Date
+    var updatedAt: Date?
+
+    var id: Int64 { replyId }
+    /// 본문을 고친 적 있는지 (답글이 달려도 댓글의 updatedAt은 안 바뀌어요)
+    var isEdited: Bool { updatedAt.map { $0.timeIntervalSince(createdAt) > 1 } ?? false }
+}
+
+/// 댓글 (COMM-11). 지운 댓글도 자리는 남고 content가 nil이에요 (ADR-007)
+nonisolated struct PostComment: Decodable, Hashable, Sendable, Identifiable {
+    let commentId: Int64
+    let author: PostAuthor
+    var content: String?
+    var status: CommentStatus
+    /// 살아 있는 대댓글 수
+    var replyCount: Int
+    /// 앞의 몇 개(3개)만 미리 와요. 나머지는 '답글 더 보기'로
+    var replies: [PostReply]
+    let createdAt: Date
+    var updatedAt: Date?
+
+    var id: Int64 { commentId }
+    var isDeleted: Bool { status == .deleted || content == nil }
+    var isEdited: Bool { updatedAt.map { $0.timeIntervalSince(createdAt) > 1 } ?? false }
+
+    enum CodingKeys: String, CodingKey {
+        case commentId, author, content, status, replyCount, replies, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        commentId = try c.decode(Int64.self, forKey: .commentId)
+        author = try c.decode(PostAuthor.self, forKey: .author)
+        content = try c.decodeIfPresent(String.self, forKey: .content)
+        status = try c.decode(CommentStatus.self, forKey: .status)
+        replyCount = try c.decode(Int.self, forKey: .replyCount)
+        replies = try c.decodeIfPresent([PostReply].self, forKey: .replies) ?? []
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
+    }
+}
+
+nonisolated struct CommentWriteBody: Encodable, Sendable {
     let content: String
 }
 
@@ -176,5 +237,57 @@ nonisolated extension APIRequest where Payload == LikeResult, Meta == EmptyMeta 
     /// 좋아요 취소 (COMM-19). 409 NOT_LIKED
     static func unlikePost(id: Int64) -> Self {
         .delete("/posts/\(id)/like")
+    }
+}
+
+// MARK: - 댓글 요청
+
+nonisolated extension APIRequest where Payload == [PostComment], Meta == CursorMeta {
+    /// 댓글 목록 (COMM-03) — 작성 순. 지운 댓글도 자리를 지켜요
+    static func comments(postId: Int64, cursor: String?, size: Int = PageSize.default) -> Self {
+        .get("/posts/\(postId)/comments", query: .cursor(cursor, size: size))
+    }
+}
+
+nonisolated extension APIRequest where Payload == PostComment, Meta == EmptyMeta {
+    /// 댓글 달기 (COMM-11). 404 POST_NOT_FOUND
+    static func createComment(postId: Int64, content: String) -> Self {
+        .post("/posts/\(postId)/comments", body: CommentWriteBody(content: content))
+    }
+
+    /// 댓글 고치기 (COMM-12). 403 NOT_RESOURCE_OWNER · 404 COMMENT_NOT_FOUND
+    static func updateComment(id: Int64, content: String) -> Self {
+        .patch("/comments/\(id)", body: CommentWriteBody(content: content))
+    }
+}
+
+nonisolated extension APIRequest where Payload == [PostReply], Meta == CursorMeta {
+    /// 대댓글 목록 (COMM-03) — 작성 순
+    static func replies(commentId: Int64, cursor: String?, size: Int = PageSize.default) -> Self {
+        .get("/comments/\(commentId)/replies", query: .cursor(cursor, size: size))
+    }
+}
+
+nonisolated extension APIRequest where Payload == PostReply, Meta == EmptyMeta {
+    /// 답글 달기 (COMM-14). 깊이는 1단계까지
+    static func createReply(commentId: Int64, content: String) -> Self {
+        .post("/comments/\(commentId)/replies", body: CommentWriteBody(content: content))
+    }
+
+    /// 답글 고치기 (COMM-15)
+    static func updateReply(id: Int64, content: String) -> Self {
+        .patch("/replies/\(id)", body: CommentWriteBody(content: content))
+    }
+}
+
+nonisolated extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta {
+    /// 댓글 지우기 (COMM-13). 자리는 남고 '삭제된 댓글'로 보여요
+    static func deleteComment(id: Int64) -> Self {
+        .delete("/comments/\(id)")
+    }
+
+    /// 답글 지우기 (COMM-16). 목록에서 빠져요
+    static func deleteReply(id: Int64) -> Self {
+        .delete("/replies/\(id)")
     }
 }

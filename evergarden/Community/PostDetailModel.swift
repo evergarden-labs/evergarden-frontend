@@ -99,6 +99,13 @@ final class PostDetailModel {
         } catch {}
     }
 
+    /// 댓글을 달거나 답글을 지웠을 때 (피드 카드도 이걸로 바뀌어요)
+    func adjustCommentCount(by delta: Int) {
+        guard var current = detail else { return }
+        current.commentCount = max(0, current.commentCount + delta)
+        detail = current
+    }
+
     // MARK: - 수정 · 삭제 (내 글)
 
     /// 본문 고치기. 성공하면 상세를 바꿔 끼워요. 실패하면 오류를 던져요 (수정 화면이 보여 줘요)

@@ -6,8 +6,9 @@
 //  위: 뒤로 · 게시물 · 더보기(내 글이면 수정 · 삭제)
 //  본문: 글쓴이 · 지역 · 시간 → 사진 → 한마디 → 좋아요 · 댓글 수 → 공유한 코스 · 아카이브 카드
 //  원본이 지워진 공유는 점선 '삭제된 …예요' 카드로 바뀌고 글은 그대로 보여요
+//  그 아래 댓글 · 답글, 맨 아래 입력창 (PostCommentsView)
 //
-//  댓글(3단계), 코스 · 아카이브 보기와 가져오기(5단계), 신고 · 작성자 프로필(6단계)은 다음 단계에서 붙여요.
+//  코스 · 아카이브 보기와 가져오기(5단계), 신고 · 작성자 프로필(6단계)은 다음 단계에서 붙여요.
 //
 import SwiftUI
 
@@ -18,6 +19,11 @@ struct PostDetailView: View {
     let onDelete: (_ postId: Int64, _ byMe: Bool) -> Void
 
     @State private var model: PostDetailModel
+    @State private var thread: CommentThreadModel
+    /// 확인창이 닫힌 뒤에 지우기가 불려서, 띄우는 여부와 대상을 따로 둬요
+    @State private var deleteTarget: CommentThreadModel.DeleteTarget?
+    @State private var askDeleteComment = false
+    @FocusState private var composerFocused: Bool
     @State private var toast: EGToast?
     @State private var showEdit = false
     @State private var askDelete = false
@@ -29,6 +35,7 @@ struct PostDetailView: View {
          onUpdate: @escaping (PostSummary) -> Void = { _ in },
          onDelete: @escaping (_ postId: Int64, _ byMe: Bool) -> Void = { _, _ in }) {
         _model = State(initialValue: PostDetailModel(preview: post))
+        _thread = State(initialValue: CommentThreadModel(postId: post.postId))
         self.onUpdate = onUpdate
         self.onDelete = onDelete
     }
@@ -47,7 +54,17 @@ struct PostDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .egHidesTabBar()
         .disabled(model.isDeleting)
-        .task { await model.load() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.phase == .loaded, model.detail != nil, thread.phase == .loaded {
+                CommentComposer(thread: thread, focused: $composerFocused)
+            }
+        }
+        .task {
+            thread.onCountChange = { [model] delta in model.adjustCommentCount(by: delta) }
+            async let detail: Void = model.load()
+            async let comments: Void = thread.reload()
+            _ = await (detail, comments)
+        }
         .onChange(of: model.detail) { _, detail in
             if let detail { onUpdate(detail.summary) }
         }
@@ -59,7 +76,20 @@ struct PostDetailView: View {
             toast = EGToast(message)
             model.transientMessage = nil
         }
-        .egToast($toast, bottomInset: 40)
+        .onChange(of: thread.transientMessage) { _, message in
+            guard let message else { return }
+            toast = EGToast(message)
+            thread.transientMessage = nil
+        }
+        .egToast($toast, bottomInset: 100)
+        .egConfirm(isPresented: $askDeleteComment,
+                   title: deleteTitle,
+                   message: deleteMessage,
+                   confirmTitle: "삭제") {
+            if let target = deleteTarget {
+                Task { await thread.delete(target) }
+            }
+        }
         .egConfirm(isPresented: $askDelete,
                    title: "게시물을 삭제할까요?",
                    message: "커뮤니티에서 사라지고 되돌릴 수 없어요.\n공유한 코스 · 아카이브는 내 기록에 그대로 남아요.",
@@ -132,19 +162,30 @@ struct PostDetailView: View {
                 EGErrorStateView(error: error, retry: { Task { await model.load() } })
             }
         default:
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let detail = model.detail {
-                        detailBody(detail)
-                    } else if let preview = model.preview {
-                        previewBody(preview)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let detail = model.detail {
+                            detailBody(detail)
+                        } else if let preview = model.preview {
+                            previewBody(preview)
+                        }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .padding(.bottom, 40)
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable {
+                    async let detail: Void = model.load()
+                    async let comments: Void = thread.reload()
+                    _ = await (detail, comments)
+                }
+                .onChange(of: thread.lastSentID) { _, id in
+                    guard let id else { return }
+                    withAnimation { proxy.scrollTo(id, anchor: .center) }
+                }
             }
-            .refreshable { await model.load() }
         }
     }
 
@@ -169,6 +210,26 @@ struct PostDetailView: View {
         contentText(post.content)
         reactions(commentCount: post.commentCount)
         shares(post)
+        PostCommentsSection(thread: thread,
+                            commentCount: post.commentCount,
+                            postAuthorId: post.author.userId,
+                            myUserId: appSession.profile?.userId,
+                            onDelete: { deleteTarget = $0; askDeleteComment = true },
+                            onCompose: { composerFocused = true })
+    }
+
+    private var deleteTitle: String {
+        if case .reply = deleteTarget { return "답글을 삭제할까요?" }
+        return "댓글을 삭제할까요?"
+    }
+
+    private var deleteMessage: String {
+        switch deleteTarget {
+        case .comment(_, true): "달린 답글은 그대로 남고, 이 자리는 '삭제된 댓글이에요'로 보여요."
+        case .comment: "되돌릴 수 없어요."
+        case .reply: "되돌릴 수 없어요."
+        case nil: ""
+        }
     }
 
     private func authorRow(_ author: PostAuthor, regions: [RegionSummary], createdAt: Date) -> some View {
