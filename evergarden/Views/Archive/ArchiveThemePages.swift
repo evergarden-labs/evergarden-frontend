@@ -667,4 +667,6 @@ actor VideoFrameCache {
 extension ArchivePage {
     /// 배경만 그릴 때
     var withoutItems: ArchivePage { ArchivePage(index: index, items: [], decorations: []) }
+    /// 꾸미기 — 스티커는 위 층에서 따로 그려요
+    var withoutDecorations: ArchivePage { ArchivePage(index: index, items: items, decorations: []) }
 }
