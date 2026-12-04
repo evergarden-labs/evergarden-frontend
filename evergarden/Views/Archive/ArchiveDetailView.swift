@@ -289,7 +289,9 @@ private struct ArchiveDetailHeader: View {
                                     .overlay(Circle().stroke(cream, lineWidth: 2))
                             }
                         }
-                        Text(status == .closed ? "공동 편집 종료 · 보기만" : "\(members.count)명이 함께 만드는 중")
+                        Text(status == .closed ? "공동 편집 종료 · 보기만"
+                             : members.count > 1 ? "\(members.count)명이 함께 만드는 중"
+                             : "공동 편집 중 · 아직 혼자예요") // 초대만 했거나 다른 사람이 모두 나갔을 때
                             .font(.egBody(12, .bold))
                     }
                     .accessibilityElement(children: .combine)
