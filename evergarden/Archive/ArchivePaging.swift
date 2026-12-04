@@ -116,6 +116,19 @@ nonisolated enum ArchiveSlots {
         }
     }
 
+    /// 읽는 순서대로 테마 장수씩 쪽을 나누고 디자인 자리에 놓음 (자동 배치 · 테마 바꾸기)
+    static func repacked(_ list: [ArchiveItem], theme: ArchiveTheme) -> [ArchiveItem] {
+        let per = ArchivePaging.perPage(theme)
+        return list.enumerated().map { index, item in
+            var copy = item
+            var layout = slot(theme, at: index % per)
+            layout.page = min(index / per, ArchiveLayoutLimit.maxPage)
+            copy.layout = layout
+            copy.sortOrder = index + 1
+            return copy
+        }
+    }
+
     /// 책 1자리 — 쪽 위쪽 사진 (BookPage 디자인)
     static let book: [ArchiveLayout] = [
         slot(x: 40, y: 56, width: 294, height: 220, rotation: 0),

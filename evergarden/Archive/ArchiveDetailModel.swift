@@ -59,6 +59,11 @@ final class ArchiveDetailModel {
     var isEmpty: Bool { detail?.items.isEmpty ?? (summary.itemCount == 0) }
     var isReadOnly: Bool { detail?.isReadOnly ?? summary.isReadOnly }
     var canAddMedia: Bool { !isReadOnly && detail != nil }
+    /// 설정 — 만든 사람은 늘(일정 · 삭제), 함께 만드는 사람은 편집 중일 때만 (이름 · 테마)
+    var canOpenSettings: Bool {
+        guard let detail else { return false }
+        return detail.myRole == .owner || !detail.isReadOnly
+    }
 
     var subtitle: String {
         if let detail {
