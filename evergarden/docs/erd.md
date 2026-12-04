@@ -51,7 +51,7 @@
 
 | 컬럼 | 타입 | 키 | NULL | 비고 |
 |---|---|---|---|---|
-| `code` | VARCHAR(10) | PK | N | 콘텐츠랩 areaCode / sigunguCode 원본 (ADR-004) |
+| `code` | VARCHAR(10) | PK | N | 법정동 코드(`ldongCode2`의 `lDongRegnCd`, 시군구는 `lDongRegnCd`+`lDongSignguCd`) 원본 (ADR-004, `docs/place-data-sync.md`) |
 | `parent_code` | VARCHAR(10) | FK | Y | → regions. 시/도는 NULL, 시군구는 필수 (`regions_hierarchy_chk`) |
 | `level` | VARCHAR(10) |  | N | SIDO / SIGUNGU |
 | `name` | VARCHAR(50) |  | N |  |
@@ -216,7 +216,7 @@
 | `archive_id` | BIGINT | FK | N | → archives. ON DELETE CASCADE |
 | `media_id` | BIGINT | FK | N | → media |
 | `sort_order` | SMALLINT |  | N |  |
-| `layout` | JSONB |  | N | {x, y, width, height, rotation} — 캔버스 폭 기준 비율 |
+| `layout` | JSONB |  | N | {x, y, width, height, rotation, page} — page(0부터)가 놓인 쪽, 좌표·크기는 그 쪽 폭 기준 비율 (ADR-076) |
 | `caption` | VARCHAR(300) |  | Y | 사진에 붙인 짧은 글 (ADR-029) |
 
 ## `archive_decorations` · 붙인 스티커·깃발 한 개 (ADR-072)
@@ -226,7 +226,7 @@
 | `id` | BIGSERIAL | PK | N |  |
 | `archive_id` | BIGINT | FK | N | → archives. ON DELETE CASCADE |
 | `sticker_key` | VARCHAR(40) |  | N | 앱 내장 스티커 그림의 키. `^(st|flag)_[a-z]{2,30}$` 형식만 검사, 목록은 서버에 고정하지 않음 |
-| `layout` | JSONB |  | N | {x, y, width, height, rotation} — `archive_items.layout`과 같은 좌표계(캔버스 폭 기준 비율) |
+| `layout` | JSONB |  | N | {x, y, width, height, rotation, page} — `archive_items.layout`과 같은 좌표계(ADR-076) |
 | `z_order` | SMALLINT |  | N | 스티커끼리의 앞뒤 순서. 항상 사진 위에 그린다 |
 | `created_by` | BIGINT | FK | N | → users. 공동 편집에서 누가 붙였는지 표시용 |
 

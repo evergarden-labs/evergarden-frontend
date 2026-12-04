@@ -15,7 +15,7 @@ struct ContentView: View {
                     MainGardenView(currentArchiveCount: $currentArchiveCount)
                     
                 case .archive:
-                    ArchiveView()
+                    ArchiveListView()
                     
                 case .planner:
                     PlannerListView()
