@@ -296,3 +296,49 @@ extension View {
     }
     .background(Color.EG.background)
 }
+
+// MARK: - 테마별 디자인 고르기 (만들기 · 설정)
+
+/// 테마에서 고를 수 있는 디자인 한 개
+struct ArchiveDesignOption: Identifiable, Hashable {
+    let key: String
+    let name: String
+    let imageName: String
+    /// 고르기 칸에서 그림 높이(pt)
+    let previewHeight: CGFloat
+
+    var id: String { key }
+}
+
+extension ArchiveTheme {
+    /// 고르기 칸 제목 — "표지 · 앨범과 공통"
+    var designTitle: String {
+        switch self {
+        case .book: "표지 · 앨범과 공통"
+        case .album: "표지 · 책과 공통"
+        case .polaroid: "폴라로이드 틀"
+        case .scrapbook: "테이프"
+        }
+    }
+
+    var designOptions: [ArchiveDesignOption] {
+        switch self {
+        case .book, .album:
+            ArchiveCover.allCases.map { ArchiveDesignOption(key: $0.designKey, name: $0.name, imageName: $0.imageName, previewHeight: 78) }
+        case .polaroid:
+            PolaroidFrame.allCases.map { ArchiveDesignOption(key: $0.designKey, name: $0.name, imageName: $0.imageName, previewHeight: 72) }
+        case .scrapbook:
+            ScrapTape.allCases.map { ArchiveDesignOption(key: $0.designKey, name: "\($0.name) 테이프", imageName: $0.imageName, previewHeight: 15) }
+        }
+    }
+
+    /// 테마 고르기 카드 아래 설명
+    var summary: String {
+        switch self {
+        case .book: "책장에 꽂히는 앨범. 쪽을 넘겨 봐요"
+        case .polaroid: "사진마다 캡션을 다는 즉석 사진"
+        case .album: "칸이 나뉜 깔끔한 사진첩"
+        case .scrapbook: "크라프트지에 테이프로 붙인 느낌"
+        }
+    }
+}

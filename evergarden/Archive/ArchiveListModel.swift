@@ -134,6 +134,13 @@ final class ArchiveListModel {
         } catch {}
     }
 
+    /// 방금 만든 아카이브를 바로 넣음 (서버 목록 순서와 같게 맨 앞)
+    func insert(_ archive: ArchiveSummary) {
+        archives.removeAll { $0.id == archive.id }
+        archives.insert(archive, at: 0)
+        phase = .loaded
+    }
+
     /// 상세에서 지운 아카이브를 바로 뺌
     func remove(archiveId: Int64) {
         archives.removeAll { $0.id == archiveId }

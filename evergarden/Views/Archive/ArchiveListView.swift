@@ -14,6 +14,7 @@ struct ArchiveListView: View {
     @State private var toast: EGToast?
     @State private var path: [ArchiveSummary] = []
     @State private var query = ""
+    @State private var showCreate = false
 
     init(model: ArchiveListModel = ArchiveListModel()) {
         _model = State(initialValue: model)
@@ -37,6 +38,13 @@ struct ArchiveListView: View {
             }
         }
         .egToast($toast)
+        .fullScreenCover(isPresented: $showCreate) {
+            ArchiveCreateView { detail in
+                // 만든 아카이브로 바로 들어감 (목록은 돌아올 때 새로 받음)
+                model.insert(detail.summary)
+                path.append(detail.summary)
+            }
+        }
         .task { await model.loadIfNeeded() }
         // 상세에서 돌아오면 새로 받음 (사진 주소가 1시간 뒤 만료돼요)
         .onChange(of: path) { _, newPath in
@@ -67,10 +75,7 @@ struct ArchiveListView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
-            Button("+ 새 아카이브") {
-                // 만들기 화면은 4단계에서
-                toast = EGToast("아카이브 만들기는 곧 열려요")
-            }
+            Button("+ 새 아카이브") { showCreate = true }
             .buttonStyle(.eg(.primary, size: .small))
         }
         .padding(.horizontal, 20)
@@ -108,7 +113,7 @@ struct ArchiveListView: View {
             ScrollView {
                 EGEmptyStateView(title: "아직 아카이브가 없어요",
                                  message: "여행 사진을 모아\n책이나 앨범으로 꾸며 보세요.") {
-                    Button("+ 새 아카이브") { toast = EGToast("아카이브 만들기는 곧 열려요") }
+                    Button("+ 새 아카이브") { showCreate = true }
                         .buttonStyle(.eg(.primary, size: .small))
                 }
                 .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
