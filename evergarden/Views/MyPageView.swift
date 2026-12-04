@@ -124,6 +124,29 @@ struct MyPageView: View {
                 .shadow(color: .black.opacity(0.05), radius: 5, y: 3)
                 .padding(.horizontal, 20)
 
+                // 메뉴 (디자인 '마이페이지' 메뉴 목록 — 지금은 알림 설정만 · NOTI-03)
+                NavigationLink {
+                    NotificationSettingsView()
+                } label: {
+                    HStack {
+                        Text("알림 설정")
+                            .font(.egBody(15, .medium))
+                            .foregroundStyle(Color.EG.textBody)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.EG.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.lineSoft, lineWidth: 2))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+
                 // 로그아웃 (AUTH-03)
                 // TODO: 마이페이지를 새 디자인으로 바꿀 때 시안의 메뉴 목록('로그아웃' 줄)으로 옮깁니다
                 Button {
