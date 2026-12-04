@@ -172,7 +172,7 @@ struct TripDetailView: View {
     }
 
     private func subtitle(_ trip: TripDetail) -> String {
-        let regions = trip.regions.map(\.name).joined(separator: ", ")
+        let regions = trip.regions.map { RegionCatalog.shared.displayName($0) }.joined(separator: ", ")
         let period = TripFormatting.period(trip.startDate, trip.endDate)
         return regions.isEmpty ? period : "\(period) · \(regions)"
     }
@@ -406,6 +406,6 @@ private struct TripDayMap: View {
     let trip = TripDetail(tripId: 1, title: "부산 바다 산책", startDate: day1.date, endDate: day2.date, status: .upcoming,
                           regions: [gu], placeCount: 3, thumbnailUrl: nil, linkedArchiveId: nil, days: [day1, day2], originTripId: nil)
     return NavigationStack {
-        TripDetailView(model: TripDetailModel(preview: trip))
+        TripDetailView(model: TripDetailModel(loaded: trip))
     }
 }

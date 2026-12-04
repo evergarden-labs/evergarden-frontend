@@ -3,7 +3,7 @@
 //  evergarden
 //
 //  일정 수정 시트 내용 · PLAN-04 / PLAN-05 — 시안 PlannerDetail의 '일정 수정'
-//  - 이름(1~60자) · 기간 · 여행지(빼기만. 추가는 지역 목록 API가 생기면) · 저장 · 일정 삭제
+//  - 이름(1~60자) · 기간 · 여행지(찾아서 더하기·빼기, 1곳 이상) · 저장 · 일정 삭제
 //  - 기간을 줄여 장소가 담긴 날이 빠지면 앱에서 미리 막고 이유를 보여줌 (ADR-041)
 //    그래도 서버가 409 TRIP_DAYS_HAVE_PLACES를 주면 같은 방식으로 안내
 //
@@ -45,9 +45,9 @@ struct TripEditForm: View {
                 .font(.egLabel)
                 .foregroundStyle(Color.EG.textBody)
             HStack(spacing: 8) {
-                dateField($startDate, invalid: false)
+                TripDateField(date: $startDate, invalid: false)
                 Text("–").foregroundStyle(Color.EG.textSecondary)
-                dateField($endDate, invalid: periodProblem != nil)
+                TripDateField(date: $endDate, invalid: periodProblem != nil)
             }
             .padding(.top, -6)
 
@@ -62,23 +62,8 @@ struct TripEditForm: View {
             Text("여행지")
                 .font(.egLabel)
                 .foregroundStyle(Color.EG.textBody)
-            HStack(spacing: 6) {
-                ForEach(regions) { region in
-                    if regions.count > 1 {
-                        EGChip(region.name, onRemove: {
-                            regions.removeAll { $0.id == region.id }
-                        })
-                    } else {
-                        // 여행지는 1곳 이상이어야 해서 마지막 하나는 뺄 수 없음
-                        EGChip(region.name)
-                    }
-                }
-            }
-            .padding(.top, -6)
-            // TODO: GET /regions가 생기면 '+ 여행지'로 추가 (백엔드 요청 문서 참고)
-            Text("여행지 추가는 지역 목록이 준비되면 할 수 있어요.")
-                .font(.egCaptionSmall)
-                .foregroundStyle(Color.EG.textSecondary)
+            RegionPicker(selection: $regions, keepsLast: true)
+                .padding(.top, -6)
 
             Button {
                 Task { await save() }
@@ -102,21 +87,7 @@ struct TripEditForm: View {
         }
         .onChange(of: startDate) { _, _ in serverProblem = nil }
         .onChange(of: endDate) { _, _ in serverProblem = nil }
-    }
-
-    // MARK: - 날짜 칸
-
-    private func dateField(_ date: Binding<Date>, invalid: Bool) -> some View {
-        DatePicker("", selection: date, displayedComponents: .date)
-            .labelsHidden()
-            .datePickerStyle(.compact)
-            .environment(\.locale, Locale(identifier: "ko_KR"))
-            .environment(\.timeZone, APIDateCoding.timeZone)
-            .tint(Color.EG.green)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(invalid ? Color.EG.errorInput : Color.EG.surfaceInput))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(invalid ? Color.EG.errorLine : Color.EG.outline, lineWidth: 2))
+        .onChange(of: regions) { _, _ in serverProblem = nil }
     }
 
     // MARK: - 검사
@@ -179,6 +150,8 @@ struct TripEditForm: View {
                 serverProblem = problem
             case .invalidDateRange:
                 serverProblem = Problem(title: "끝나는 날이 시작일보다 빨라요.", message: "날짜를 다시 골라 주세요.")
+            case .regionNotFound:
+                serverProblem = Problem(title: "고른 여행지 중 찾을 수 없는 곳이 있어요.", message: "여행지를 빼고 다시 골라 주세요.")
             default:
                 if let reason = error.fieldErrors["title"] {
                     titleProblem = reason

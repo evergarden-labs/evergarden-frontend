@@ -101,3 +101,12 @@ final class PlannerListModel {
         trips.removeAll { $0.id == tripId }
     }
 }
+
+extension TripSummary {
+    /// 방금 만든·고친 일정 상세로 목록 한 줄을 만듦
+    init(_ detail: TripDetail) {
+        self.init(tripId: detail.tripId, title: detail.title, startDate: detail.startDate, endDate: detail.endDate,
+                  status: detail.status, regions: detail.regions, placeCount: detail.placeCount,
+                  thumbnailUrl: detail.thumbnailUrl, linkedArchiveId: detail.linkedArchiveId)
+    }
+}

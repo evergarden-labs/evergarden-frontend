@@ -30,8 +30,8 @@ final class TripDetailModel {
         self.client = client
     }
 
-    /// 미리보기용
-    init(preview trip: TripDetail) {
+    /// 이미 받아 둔 일정으로 시작 (방금 만든 일정 · 미리보기)
+    init(loaded trip: TripDetail) {
         self.tripId = trip.tripId
         self.client = .shared
         self.trip = trip

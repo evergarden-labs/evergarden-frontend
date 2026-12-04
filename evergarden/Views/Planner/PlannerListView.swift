@@ -11,13 +11,17 @@ import SwiftUI
 struct PlannerListView: View {
     @State private var model: PlannerListModel
     @State private var toast: EGToast?
+    @State private var path: [TripSummary] = []
+    @State private var showCreate = false
+    /// 방금 만든 일정 — 상세에 바로 넘겨서 다시 불러오는 동안 빈 화면이 안 보이게
+    @State private var justCreated: TripDetail?
 
     init(model: PlannerListModel = PlannerListModel()) {
         _model = State(initialValue: model)
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 header
                 content
@@ -25,7 +29,9 @@ struct PlannerListView: View {
             .egPixelBackground(.planner)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: TripSummary.self) { trip in
-                TripDetailView(model: TripDetailModel(tripId: trip.tripId),
+                TripDetailView(model: justCreated?.tripId == trip.tripId
+                                   ? TripDetailModel(loaded: justCreated!)
+                                   : TripDetailModel(tripId: trip.tripId),
                                onChanged: { Task { await model.reload() } },
                                onDeleted: { tripId in
                                    model.remove(tripId: tripId)
@@ -34,7 +40,17 @@ struct PlannerListView: View {
             }
         }
         .egToast($toast)
+        .fullScreenCover(isPresented: $showCreate) {
+            TripCreateView(suggestions: RegionPicker.frequentRegions(in: model.trips)) { detail in
+                // 만든 일정으로 바로 들어가고, 목록은 뒤에서 새로 받음
+                justCreated = detail
+                path.append(TripSummary(detail))
+                Task { await model.reload() }
+            }
+        }
         .task { await model.loadIfNeeded() }
+        // 상세에서 나오면 잊음 — 다음에 들어갈 때는 서버에서 새로 받음
+        .onChange(of: path) { _, newPath in if newPath.isEmpty { justCreated = nil } }
         .onChange(of: model.transientMessage) { _, message in
             guard let message else { return }
             toast = EGToast(message)
@@ -59,10 +75,7 @@ struct PlannerListView: View {
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer()
-            Button("+ 새 일정") {
-                // TODO: 3번 단계 — 새 일정 만들기(TripCreate)
-                toast = EGToast("새 일정 만들기는 곧 추가돼요.")
-            }
+            Button("+ 새 일정") { showCreate = true }
             .buttonStyle(.eg(.confirm, size: .small))
         }
         .padding(.horizontal, 20)
@@ -89,9 +102,7 @@ struct PlannerListView: View {
             ScrollView {
                 EGEmptyStateView(title: "아직 여행 계획이 없어요",
                                  message: "여행지와 기간을 정해서\n첫 일정을 만들어 보세요.") {
-                    Button("+ 새 일정") {
-                        toast = EGToast("새 일정 만들기는 곧 추가돼요.")
-                    }
+                    Button("+ 새 일정") { showCreate = true }
                     .buttonStyle(.eg(.confirm, size: .small))
                 }
                 .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
@@ -174,7 +185,7 @@ private struct UpcomingTripCard: View {
                     .font(.egCaption)
                     .foregroundStyle(Color.EG.textSecondary)
 
-                FlowRow(spacing: 5) {
+                EGFlowRow(spacing: 5) {
                     ForEach(trip.regions) { region in
                         EGTag(region.name)
                     }
@@ -247,50 +258,6 @@ private struct TripThumbnail: View {
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.EG.lineSoft, lineWidth: 2))
         .accessibilityHidden(true)
-    }
-}
-
-/// 넘치면 다음 줄로 내리는 가로 배치 (지역 태그가 여러 개일 때)
-private struct FlowRow: Layout {
-    var spacing: CGFloat = 5
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(subviews: subviews, width: proposal.width ?? .infinity)
-        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1))
-        let width = rows.map(\.width).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in arrange(subviews: subviews, width: bounds.width) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
-                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: .unspecified)
-                x += size.width + spacing
-            }
-            y += row.height + spacing
-        }
-    }
-
-    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
-
-    private func arrange(subviews: Subviews, width: CGFloat) -> [Row] {
-        var rows: [Row] = [Row()]
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
-            let needed = rows[rows.count - 1].indices.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
-            if needed > width, !rows[rows.count - 1].indices.isEmpty {
-                rows.append(Row())
-            }
-            var row = rows.removeLast()
-            row.width = row.indices.isEmpty ? size.width : row.width + spacing + size.width
-            row.height = max(row.height, size.height)
-            row.indices.append(index)
-            rows.append(row)
-        }
-        return rows
     }
 }
 
