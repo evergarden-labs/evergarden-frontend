@@ -176,38 +176,27 @@ struct WithdrawView: View {
 
     private var actions: some View {
         HStack(spacing: 10) {
-            Button {
+            Button("그만두기") {
                 dismiss()
-            } label: {
-                pill(Text("그만두기"), fill: Color.EG.surface, text: Color(hex: "#3B2A1E"))
             }
-            .buttonStyle(PressDownButtonStyle())
+            .buttonStyle(.eg(.secondary, size: .large, fullWidth: true))
 
             Button {
                 Task { await withdraw() }
             } label: {
-                pill(isWithdrawing ? AnyView(ProgressView().tint(.white)) : AnyView(Text("탈퇴하기")),
-                     fill: Color(hex: "#E07A72"), text: .white)
-                    .opacity(confirmed || isWithdrawing ? 1 : 0.45)
+                if isWithdrawing {
+                    ProgressView().tint(Color.EG.onButtonDisabled) // 탈퇴 중에는 화면이 잠겨 비활성 모양이에요
+                } else {
+                    Text("탈퇴하기")
+                }
             }
-            .buttonStyle(PressDownButtonStyle())
+            .buttonStyle(.eg(.danger, size: .large, fullWidth: true))
             .disabled(!confirmed)
             .accessibilityHint(confirmed ? "" : "위 내용을 확인했다고 체크해야 누를 수 있어요")
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
-    }
-
-    private func pill(_ content: some View, fill: Color, text: Color) -> some View {
-        content
-            .font(.egDisplay(19))
-            .foregroundStyle(text)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(Capsule().fill(fill))
-            .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
-            .background(Capsule().fill(Color.EG.outline).offset(y: 4))
     }
 
     // MARK: - 동작
@@ -228,14 +217,5 @@ struct WithdrawView: View {
 
     private static func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text)) ?? AttributedString(text)
-    }
-}
-
-/// 비활성일 때 시스템이 흐리게 덮지 않는 버튼 (디자인이 비활성 모양을 따로 정해서). 누르면 살짝 내려가요
-private struct PressDownButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .offset(y: configuration.isPressed ? 2 : 0)
-            .contentShape(Rectangle())
     }
 }

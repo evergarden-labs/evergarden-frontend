@@ -280,9 +280,9 @@ struct ProfileEditView: View {
 
     // MARK: - 저장
 
+    /// 저장 중에는 화면 전체가 잠겨서 비활성 모양 위에 도는 표시가 떠요
     private var saveButton: some View {
-        let enabled = model.canSave
-        return Button {
+        Button {
             Task {
                 if let profile = await model.save() {
                     onSaved(profile)
@@ -290,32 +290,22 @@ struct ProfileEditView: View {
                 }
             }
         } label: {
-            Group {
-                if model.isSaving {
-                    ProgressView().tint(Color.EG.textBody)
-                } else {
-                    Text("저장")
-                }
+            if model.isSaving {
+                ProgressView().tint(Color.EG.textBody)
+            } else {
+                Text("저장")
             }
-            .font(.egDisplay(19))
-            .foregroundStyle(enabled ? Color.EG.textBody : Color(hex: "#A8927C"))
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(Capsule().fill(enabled || model.isSaving ? Color(hex: "#F4A9A3") : Color(hex: "#E8D9C7")))
-            .overlay(Capsule().strokeBorder(enabled || model.isSaving ? Color.EG.outline : Color(hex: "#C9B49B"),
-                                            lineWidth: 2))
-            .background(Capsule().fill(Color.EG.outline).offset(y: enabled ? 4 : 0))
         }
-        .buttonStyle(UndimmedButtonStyle())
-        .disabled(!enabled)
+        .buttonStyle(.eg(.primary, size: .large, fullWidth: true))
+        .disabled(!model.canSave)
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
     }
 }
 
-/// 비활성일 때 시스템이 흐리게 덮지 않는 버튼 — 디자인이 비활성 색을 따로 정해 둬서.
-/// 누르면 아래 그림자 높이만큼 살짝 내려가요
+/// 중복 확인 버튼용 (네모난 버튼이라 알약 모양 .eg 스타일을 못 써요). 시스템이 비활성을 흐리게 덮지 않게 —
+/// 디자인이 비활성 색을 따로 정해 둬서요. 누르면 살짝 내려가요
 private struct UndimmedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
