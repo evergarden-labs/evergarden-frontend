@@ -21,6 +21,24 @@ nonisolated enum AppSecrets {
         return (id, secret, scheme)
     }
 
+    /// 구글 iOS 클라이언트 ID 전체 ("…apps.googleusercontent.com"). 설정이 없으면 nil
+    static var googleClientID: String? {
+        googleClientIDPrefix.map { "\($0).apps.googleusercontent.com" }
+    }
+
+    /// 구글 클라이언트 ID 앞부분. 실수로 전체 ID를 넣었어도 뒷부분을 떼고 돌려줌
+    static var googleClientIDPrefix: String? {
+        guard let raw = value(for: "GoogleClientIDPrefix") else { return nil }
+        let suffix = ".apps.googleusercontent.com"
+        return raw.hasSuffix(suffix) ? String(raw.dropLast(suffix.count)) : raw
+    }
+
+    /// Info.plist에 등록된 URL 스킴 목록
+    static var registeredURLSchemes: [String] {
+        let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] ?? []
+        return types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+    }
+
     private static func value(for key: String) -> String? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)

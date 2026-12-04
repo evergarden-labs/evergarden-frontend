@@ -16,6 +16,8 @@
 	<string>$(NAVER_CLIENT_SECRET)</string>
 	<key>NaverURLScheme</key>
 	<string>$(NAVER_URL_SCHEME)</string>
+	<key>GoogleClientIDPrefix</key>
+	<string>$(GOOGLE_IOS_CLIENT_ID_PREFIX)</string>
 
 	<!-- 소셜 로그인 후 우리 앱으로 돌아오는 주소 -->
 	<key>CFBundleURLTypes</key>
@@ -36,6 +38,15 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>$(NAVER_URL_SCHEME)</string>
+			</array>
+		</dict>
+		<!-- 구글: 클라이언트 ID를 거꾸로 쓴 주소 (com.googleusercontent.apps.{ID 앞부분}) -->
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>google</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.$(GOOGLE_IOS_CLIENT_ID_PREFIX)</string>
 			</array>
 		</dict>
 	</array>

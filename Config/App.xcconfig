@@ -15,6 +15,7 @@
 KAKAO_NATIVE_APP_KEY =
 NAVER_CLIENT_ID =
 NAVER_CLIENT_SECRET =
+GOOGLE_IOS_CLIENT_ID_PREFIX =
 
 // 네이버 앱에서 로그인하고 우리 앱으로 돌아올 때 쓰는 URL 스킴 (비밀 아님).
 // 네이버 개발자센터 › 애플리케이션 › API 설정 › iOS › 'URL Scheme'에 같은 값을 등록해야 합니다.

@@ -41,7 +41,8 @@ enum AuthService {
         switch lastProvider {
         case .kakao: await KakaoLoginService.logout()
         case .naver: NaverLoginService.logout()
-        case .google, nil: break
+        case .google: GoogleLoginService.logout()
+        case nil: break
         }
         lastProvider = nil
     }
@@ -67,8 +68,7 @@ enum AuthService {
         case .naver:
             return try await NaverLoginService.login()
         case .google:
-            // 다음 단계에서 붙입니다
-            throw SocialLoginError.notConfigured(provider)
+            return try await GoogleLoginService.login()
         }
     }
 }
