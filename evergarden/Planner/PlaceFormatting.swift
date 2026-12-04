@@ -56,6 +56,22 @@ nonisolated enum GeoDistance {
     static func text(meters: Double) -> String {
         meters < 1000 ? "\(Int(meters.rounded()))m" : String(format: "%.1fkm", meters / 1000)
     }
+
+    /// 방문 순서대로 이은 총 이동 거리(미터) — 서버 코스 지도(PLAN-10)와 같은 직선 기준 (ADR-043)
+    static func total(_ places: [PlaceSummary]) -> Double {
+        zip(places, places.dropFirst()).reduce(0) { $0 + meters($1.0, $1.1) }
+    }
+
+    /// 이동 반경: 장소들의 가운데에서 가장 먼 장소까지. 장소가 없으면 nil
+    static func radius(_ places: [PlaceSummary]) -> (center: CLLocationCoordinate2D, meters: Double)? {
+        guard !places.isEmpty else { return nil }
+        let center = CLLocationCoordinate2D(
+            latitude: places.map(\.lat).reduce(0, +) / Double(places.count),
+            longitude: places.map(\.lng).reduce(0, +) / Double(places.count))
+        let origin = CLLocation(latitude: center.latitude, longitude: center.longitude)
+        let farthest = places.map { origin.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lng)) }.max() ?? 0
+        return (center, farthest)
+    }
 }
 
 extension PlaceSummary {

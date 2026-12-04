@@ -3,7 +3,7 @@
 //  evergarden
 //
 //  일정 상세 · PLAN-03 — 디자인 캔버스 '3 플래너 › PlannerDetail'
-//  - 위: 그날 장소를 순서대로 잇는 지도 (거리·반경 표시는 7번 '코스 지도' 단계)
+//  - 위: 코스 지도 (PLAN-10) — 그날 동선 · 구간 직선거리 · 이동 반경 · 총 이동 요약 · 축척
 //  - 아래 시트: 제목 · 일자 탭 · 장소 목록(구간 직선거리, 누르면 장소 상세) · 장소 검색 · AI 순서 정리
 //  - 연필 버튼: 일정 수정 시트 (이름 · 기간 · 여행지 · 삭제)
 //
@@ -24,6 +24,7 @@ struct TripDetailView: View {
     @State private var openedStop: PlaceSummary?
     /// '다른 날로'를 눌러 옮길 날을 고르는 중인 장소 (날이 셋 이상일 때)
     @State private var movingStop: TripPlace?
+    @Namespace private var mapScope
     @Environment(\.dismiss) private var dismiss
 
     init(model: TripDetailModel, onChanged: @escaping () -> Void = {}, onDeleted: @escaping (Int64) -> Void = { _ in }) {
@@ -110,18 +111,29 @@ struct TripDetailView: View {
 
     private func content(_ trip: TripDetail) -> some View {
         ZStack(alignment: .top) {
-            TripDayMap(day: model.currentDay)
+            TripDayMap(day: model.currentDay, scope: mapScope)
                 .frame(height: 420)
                 .ignoresSafeArea(edges: .top)
 
             VStack(spacing: 0) {
-                // 지도 영역은 비워 두어 지도를 움직일 수 있게
+                // 지도 영역은 비워 두어 지도를 움직일 수 있게. 요약·축척만 얹음
                 Color.clear
                     .frame(height: 330)
+                    .overlay(alignment: .top) {
+                        CourseSummary(places: model.currentDay?.places.map(\.place) ?? [])
+                            .padding(.top, 2)
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        MapScaleView(scope: mapScope)
+                            .mapControlVisibility(.visible)
+                            .padding(.leading, 16)
+                            .padding(.bottom, 34)
+                    }
                     .allowsHitTesting(false)
                 sheet(trip)
             }
         }
+        .mapScope(mapScope)
         .background(Color.EG.background)
     }
 
@@ -525,18 +537,49 @@ private struct StopRow: View {
 
 // MARK: - 지도
 
-/// 그날 장소를 번호 핀으로 찍고 방문 순서대로 잇는 지도
+/// 그날 장소를 번호 핀으로 찍고 방문 순서대로 잇는 코스 지도 (PLAN-10)
+/// - 이동 반경을 점선 원으로, 구간 직선거리를 선 가운데에 표시 (화면에서 짧은 구간은 생략 — 목록엔 나옴)
+/// - 총 이동·반경 요약과 축척은 지도 위 빈 곳에 따로 둠 (`CourseSummary`, `MapScaleView`)
 private struct TripDayMap: View {
     let day: TripDay?
+    let scope: Namespace.ID
     @State private var position: MapCameraPosition = .automatic
+    /// 구간 라벨을 화면 길이로 거르려고 기억 — 지도 1포인트(MKMapPoint)당 화면 포인트
+    @State private var screenPerMapPoint: Double = 0
+    @State private var mapWidth: Double = 0
 
     private var places: [PlaceSummary] { day?.places.map(\.place) ?? [] }
+    private var radius: (center: CLLocationCoordinate2D, meters: Double)? {
+        places.count >= 2 ? GeoDistance.radius(places) : nil
+    }
+
+    /// 원이 핀에 딱 붙지 않게 조금 넓게 그림 (숫자는 실제 반경)
+    private static let circlePadding = 1.15
+    /// 이보다 짧게 보이는 구간은 라벨이 핀에 가려 생략
+    private static let minLegLength = 90.0
 
     var body: some View {
-        Map(position: $position) {
+        Map(position: $position, scope: scope) {
+            if let radius {
+                MapCircle(center: radius.center, radius: max(radius.meters * Self.circlePadding, 150))
+                    .foregroundStyle(Color.EG.buttonPrimary.opacity(0.14))
+                    .stroke(Color.EG.buttonDanger, style: StrokeStyle(lineWidth: 2, dash: [6, 6]))
+            }
             if places.count >= 2 {
                 MapPolyline(coordinates: places.map(\.coordinate))
                     .stroke(Color.EG.errorLine, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round, dash: [10, 7]))
+            }
+            ForEach(legs, id: \.index) { leg in
+                Annotation("", coordinate: leg.middle, anchor: .center) {
+                    Text(GeoDistance.text(meters: leg.meters))
+                        .font(.egBody(12, .bold, relativeTo: .caption))
+                        .foregroundStyle(Color.EG.errorLine)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.EG.surface))
+                        .overlay(Capsule().strokeBorder(Color.EG.errorLine, lineWidth: 2))
+                        .accessibilityHidden(true)
+                }
             }
             ForEach(Array(places.enumerated()), id: \.offset) { index, place in
                 Annotation(place.title, coordinate: place.coordinate, anchor: .center) {
@@ -551,6 +594,9 @@ private struct TripDayMap: View {
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls { }
+        // 위는 버튼·요약, 아래는 시트에 가리므로 그 사이에 코스를 맞춤
+        .safeAreaPadding(.top, 128)
+        .safeAreaPadding(.bottom, 100)
         .overlay {
             if places.isEmpty {
                 Text("담은 장소가 지도에 표시돼요")
@@ -563,33 +609,90 @@ private struct TripDayMap: View {
                     .offset(y: -40)
             }
         }
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { mapWidth = $0 }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            screenPerMapPoint = context.rect.size.width > 0 ? mapWidth / context.rect.size.width : 0
+        }
         .onAppear { reposition() }
         // 날을 바꾸거나 장소를 담고 뺐을 때 다시 맞춤
         .onChange(of: day?.dayNumber) { _, _ in reposition() }
         .onChange(of: places.map(\.placeId)) { _, _ in reposition() }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(mapLabel)
+    }
+
+    private struct Leg {
+        let index: Int
+        let middle: CLLocationCoordinate2D
+        let meters: Double
+    }
+
+    /// 화면에서 충분히 긴 구간만
+    private var legs: [Leg] {
+        guard places.count >= 2, screenPerMapPoint > 0 else { return [] }
+        return zip(places, places.dropFirst()).enumerated().compactMap { index, pair in
+            let (a, b) = (MKMapPoint(pair.0.coordinate), MKMapPoint(pair.1.coordinate))
+            let length = hypot(b.x - a.x, b.y - a.y) * screenPerMapPoint
+            guard length >= Self.minLegLength else { return nil }
+            let middle = MKMapPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2).coordinate
+            return Leg(index: index, middle: middle, meters: GeoDistance.meters(pair.0, pair.1))
+        }
     }
 
     private var mapLabel: String {
         guard let day else { return "지도" }
-        return places.isEmpty ? "\(day.dayNumber)일차 지도, 장소 없음" : "\(day.dayNumber)일차 동선 지도, \(places.count)곳"
+        if places.isEmpty { return "\(day.dayNumber)일차 지도, 장소 없음" }
+        guard let radius else { return "\(day.dayNumber)일차 지도, \(places.count)곳" }
+        return "\(day.dayNumber)일차 동선 지도, \(places.count)곳, 총 이동 직선 \(GeoDistance.text(meters: GeoDistance.total(places))), 이동 반경 \(GeoDistance.text(meters: radius.meters))"
     }
 
-    /// 장소가 있으면 모두 보이게, 없으면 한국 전체
+    /// 장소가 있으면 반경 원까지 모두 보이게, 없으면 한국 전체
     private func reposition() {
         withAnimation(.easeInOut(duration: 0.4)) {
-            if places.isEmpty {
-                position = .region(MKCoordinateRegion(
-                    center: CLLocationCoordinate2D(latitude: 36.3, longitude: 127.8),
-                    span: MKCoordinateSpan(latitudeDelta: 5.5, longitudeDelta: 5.5)))
-            } else if places.count == 1, let only = places.first {
-                // 한 곳뿐이면 .automatic이 너무 가깝게 잡아 지도가 비어 보임 — 동네가 보이는 정도로
+            if let radius {
+                let circle = MKCircle(center: radius.center, radius: max(radius.meters * Self.circlePadding, 150))
+                position = .rect(circle.boundingMapRect)
+            } else if let only = places.first {
+                // 한 곳뿐이면 동네가 보이는 정도로
                 position = .region(MKCoordinateRegion(
                     center: only.coordinate,
                     span: MKCoordinateSpan(latitudeDelta: 0.06, longitudeDelta: 0.06)))
             } else {
-                position = .automatic
+                position = .region(MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(latitude: 36.3, longitude: 127.8),
+                    span: MKCoordinateSpan(latitudeDelta: 5.5, longitudeDelta: 5.5)))
             }
+        }
+    }
+}
+
+/// 지도 위 요약: 총 이동(직선) · 이동 반경 — 장소가 두 곳 이상일 때만
+private struct CourseSummary: View {
+    let places: [PlaceSummary]
+
+    var body: some View {
+        if places.count >= 2, let radius = GeoDistance.radius(places) {
+            HStack(spacing: 10) {
+                item("총 이동 (직선)", GeoDistance.text(meters: GeoDistance.total(places)), Color.EG.textTitle)
+                Rectangle().fill(Color.EG.lineSoft).frame(width: 2, height: 30)
+                item("이동 반경", GeoDistance.text(meters: radius.meters), Color.EG.errorLine)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.EG.surface.opacity(0.94)))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.EG.lineSoft, lineWidth: 1.5))
+            .accessibilityHidden(true) // 지도 접근성 라벨에 같은 내용이 있음
+        }
+    }
+
+    private func item(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label)
+                .font(.egBody(11, relativeTo: .caption2))
+                .foregroundStyle(color == Color.EG.textTitle ? Color.EG.textSecondary : color)
+            Text(value)
+                .font(.egDisplay(20, relativeTo: .headline))
+                .foregroundStyle(color)
         }
     }
 }
