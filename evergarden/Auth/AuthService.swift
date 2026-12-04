@@ -37,6 +37,19 @@ enum AuthService {
     /// 로그아웃. 서버 호출이 실패해도(오프라인 등) 기기의 토큰은 지웁니다
     static func signOut() async {
         try? await APIClient.shared.execute(.logout())
+        await clearLocalSession()
+    }
+
+    /// 회원 탈퇴. 서버가 실패하면 오류를 그대로 던지고 기기의 로그인은 그대로 둬요.
+    /// 성공하면 서버 토큰은 이미 폐기돼서 /auth/logout은 부르지 않아요
+    /// (부르면 403 USER_WITHDRAWN이 와서 '탈퇴한 계정' 안내가 떠요)
+    static func withdraw() async throws {
+        try await APIClient.shared.execute(.withdrawMe())
+        await clearLocalSession()
+    }
+
+    /// 기기의 토큰과 소셜 SDK 로그인을 지움. 소셜 연결(unlink)은 끊지 않아요 — 30일 안 복구에 같은 계정이 필요해서
+    private static func clearLocalSession() async {
         await AuthSession.shared.signOut()
         switch lastProvider {
         case .kakao: await KakaoLoginService.logout()

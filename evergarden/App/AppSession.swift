@@ -111,6 +111,13 @@ final class AppSession {
         phase = .signedOut
     }
 
+    /// 마이페이지의 회원 탈퇴. 실패하면 오류를 던지고 로그인은 그대로예요
+    func withdraw() async throws {
+        try await AuthService.withdraw()
+        profile = nil
+        phase = .signedOut
+    }
+
     // MARK: - 알림 처리
 
     private func handleSessionExpired() {
