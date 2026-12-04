@@ -94,11 +94,19 @@ final class ArchiveDetailModel {
         await load()
     }
 
-    private func apply(_ detail: ArchiveDetail) {
+    /// 서버가 돌려준 상세로 화면을 다시 그림 (꾸미기에서도 써요)
+    func apply(_ detail: ArchiveDetail) {
         self.detail = detail
         summary = detail.summary
         pages = ArchivePaging.pages(theme: detail.theme, items: detail.items, decorations: detail.decorations)
         currentPage = min(currentPage, pages.count - 1)
+    }
+
+    /// 한 건 저장 결과를 바꿔 끼움
+    func replaceItem(_ item: ArchiveItem) {
+        guard var detail, let index = detail.items.firstIndex(where: { $0.itemId == item.itemId }) else { return }
+        detail.items[index] = item
+        apply(detail)
     }
 
     // MARK: - 사진 넣기

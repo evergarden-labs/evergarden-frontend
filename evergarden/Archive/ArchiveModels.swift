@@ -310,8 +310,8 @@ nonisolated struct ArchiveDetail: Decodable, Hashable, Sendable, Identifiable {
     let myRole: CollaboratorRole
     let linkedTripId: Int64?
     let createdAt: Date
-    /// sortOrder 오름차순
-    let items: [ArchiveItem]
+    /// sortOrder 오름차순. 꾸미기에서 한 건 저장하면 그 항목만 바꿔 끼워요
+    var items: [ArchiveItem]
     let collaborators: [Collaborator]
     /// zOrder 오름차순
     let decorations: [ArchiveDecoration]

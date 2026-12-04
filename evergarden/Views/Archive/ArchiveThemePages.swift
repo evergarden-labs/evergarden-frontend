@@ -21,6 +21,10 @@ struct ArchivePageView: View {
     let theme: ArchiveTheme
     let designKey: String
     let startDate: DateOnly?
+    /// 꾸미기에서 고른 사진 — 점선으로 표시
+    var selectedId: Int64? = nil
+    /// 꾸미기의 자유 배치 — 배경만 그리고 사진 · 스티커는 꾸미기 화면이 직접 그려요
+    var backgroundOnly = false
     var onOpen: (ArchiveItem) -> Void
 
     var body: some View {
@@ -30,18 +34,20 @@ struct ArchivePageView: View {
             ZStack(alignment: .topLeading) {
                 switch theme {
                 case .book:
-                    BookPage(page: page, scale: scale, onOpen: onOpen)
+                    BookPage(page: page, scale: scale, selectedId: selectedId, onOpen: onOpen)
                 case .album:
                     AlbumPage(page: page, cover: ArchiveCover(designKey: designKey), startDate: startDate,
-                              scale: scale, onOpen: onOpen)
+                              scale: scale, selectedId: selectedId, onOpen: onOpen)
                 case .polaroid:
-                    PolaroidPage(page: page, frame: PolaroidFrame(designKey: designKey), size: size,
-                                 scale: scale, onOpen: onOpen)
+                    PolaroidPage(page: backgroundOnly ? page.withoutItems : page, frame: PolaroidFrame(designKey: designKey),
+                                 size: size, scale: scale, showsEmptyText: !backgroundOnly, onOpen: onOpen)
                 case .scrapbook:
-                    ScrapbookPage(page: page, tape: ScrapTape(designKey: designKey), size: size,
-                                  scale: scale, onOpen: onOpen)
+                    ScrapbookPage(page: backgroundOnly ? page.withoutItems : page, tape: ScrapTape(designKey: designKey),
+                                  size: size, scale: scale, showsEmptyText: !backgroundOnly, onOpen: onOpen)
                 }
-                StickerLayer(decorations: page.decorations, size: size)
+                if !backgroundOnly {
+                    StickerLayer(decorations: page.decorations, size: size)
+                }
             }
             .frame(width: size.width, height: size.height)
         }
@@ -56,6 +62,7 @@ struct ArchivePageView: View {
 private struct BookPage: View {
     let page: ArchivePage
     let scale: CGFloat
+    var selectedId: Int64?
     var onOpen: (ArchiveItem) -> Void
 
     private let ink = Color(hex: "#2E1D12")
@@ -92,6 +99,10 @@ private struct BookPage: View {
                             .frame(height: photoHeight(item))
                             .overlay(Rectangle().stroke(ink, lineWidth: 2))
                             .overlay { PhotoCorners(size: 14 * scale) }
+                            .overlay { if item.itemId == selectedId { SelectionOutline(inset: -6) } }
+                            .overlay(alignment: .topTrailing) {
+                                if item.isCover { CoverBadge(scale: scale).padding(8 * scale) }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(item.caption ?? (item.media.type == .video ? "영상" : "사진"))
@@ -229,6 +240,7 @@ private struct AlbumPage: View {
     let cover: ArchiveCover
     let startDate: DateOnly?
     let scale: CGFloat
+    var selectedId: Int64?
     var onOpen: (ArchiveItem) -> Void
 
     var body: some View {
@@ -262,6 +274,10 @@ private struct AlbumPage: View {
                                     .padding(5 * scale)
                                     .background(RoundedRectangle(cornerRadius: 6 * scale).fill(.white.opacity(0.28)))
                                     .overlay(RoundedRectangle(cornerRadius: 6 * scale).stroke(Color(hex: "#2E1D12").opacity(0.18), lineWidth: 1))
+                                    .overlay { if item.itemId == selectedId { SelectionOutline(inset: -3) } }
+                                    .overlay(alignment: .topTrailing) {
+                                        if item.isCover { CoverBadge(scale: scale).offset(x: 6 * scale, y: -8 * scale) }
+                                    }
                                 Text(item.caption ?? " ")
                                     .font(.egBody(11 * scale, .bold))
                                     .foregroundStyle(captionInk)
@@ -333,13 +349,14 @@ private struct PolaroidPage: View {
     let frame: PolaroidFrame
     let size: CGSize
     let scale: CGFloat
+    var showsEmptyText = true
     var onOpen: (ArchiveItem) -> Void
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14 * scale, style: .continuous)
         ZStack(alignment: .topLeading) {
             Color(hex: "#F5F1EA")
-            if page.items.isEmpty {
+            if page.items.isEmpty, showsEmptyText {
                 EmptyPageText(scale: scale, dark: false).padding(24 * scale)
             }
             ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
@@ -349,7 +366,7 @@ private struct PolaroidPage: View {
                     PolaroidCard(item: item, frame: frame, width: width, scale: scale)
                 }
                 .buttonStyle(.plain)
-                .rotationEffect(.degrees(layout.rotation), anchor: .top)
+                .rotationEffect(.degrees(layout.rotation))
                 .offset(x: layout.x * size.width, y: layout.y * size.height)
                 .accessibilityLabel(item.caption ?? (item.media.type == .video ? "영상" : "사진"))
             }
@@ -362,8 +379,8 @@ private struct PolaroidPage: View {
     }
 }
 
-/// 고른 틀 그림 안에 사진, 아래 여백에 캡션, 위에 집게
-private struct PolaroidCard: View {
+/// 고른 틀 그림 안에 사진, 아래 여백에 캡션, 위에 집게 (꾸미기에서도 씀)
+struct PolaroidCard: View {
     let item: ArchiveItem
     let frame: PolaroidFrame
     let width: CGFloat
@@ -405,13 +422,14 @@ private struct ScrapbookPage: View {
     let tape: ScrapTape
     let size: CGSize
     let scale: CGFloat
+    var showsEmptyText = true
     var onOpen: (ArchiveItem) -> Void
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10 * scale, style: .continuous)
         ZStack(alignment: .topLeading) {
             Color(hex: "#CFA270")
-            if page.items.isEmpty {
+            if page.items.isEmpty, showsEmptyText {
                 EmptyPageText(scale: scale, dark: false).padding(24 * scale)
             }
             ForEach(Array(page.items.enumerated()), id: \.element.id) { index, item in
@@ -434,8 +452,8 @@ private struct ScrapbookPage: View {
     }
 }
 
-/// 흰 테두리 사진 + 테이프 + 찢은 종이 캡션
-private struct ScrapCard: View {
+/// 흰 테두리 사진 + 테이프 + 찢은 종이 캡션 (꾸미기에서도 씀)
+struct ScrapCard: View {
     let item: ArchiveItem
     let tape: ScrapTape
     let width: CGFloat
@@ -512,6 +530,18 @@ private struct CoverBadge: View {
     }
 }
 
+/// 꾸미기에서 고른 사진 표시 — 빨간 점선
+struct SelectionOutline: View {
+    var inset: CGFloat = -4
+
+    var body: some View {
+        Rectangle()
+            .strokeBorder(Color(hex: "#C2554B"), style: StrokeStyle(lineWidth: 3, dash: [7, 4]))
+            .padding(inset)
+            .allowsHitTesting(false)
+    }
+}
+
 /// 빈 쪽 안내
 private struct EmptyPageText: View {
     let scale: CGFloat
@@ -521,7 +551,7 @@ private struct EmptyPageText: View {
         VStack(spacing: 6 * scale) {
             Text("아직 사진이 없어요")
                 .font(.egDisplay(18 * scale))
-            Text("아래 '사진 넣기'로 첫 사진을 담아 보세요")
+            Text("'꾸미기'에서 첫 사진을 담아 보세요")
                 .font(.egBody(12 * scale))
         }
         .foregroundStyle(dark ? Color(hex: "#E8DCC8") : Color(hex: "#8C7360"))
@@ -530,8 +560,8 @@ private struct EmptyPageText: View {
     }
 }
 
-/// 붙인 스티커 — 항상 사진 위, zOrder 순서
-private struct StickerLayer: View {
+/// 붙인 스티커 — 항상 사진 위, zOrder 순서 (꾸미기에서도 씀)
+struct StickerLayer: View {
     let decorations: [ArchiveDecoration]
     let size: CGSize
 
@@ -632,4 +662,9 @@ actor VideoFrameCache {
         frames[media.mediaId] = frame
         return frame
     }
+}
+
+extension ArchivePage {
+    /// 배경만 그릴 때
+    var withoutItems: ArchivePage { ArchivePage(index: index, items: [], decorations: []) }
 }

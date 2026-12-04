@@ -3,18 +3,17 @@
 //  evergarden
 //
 //  아카이브 보기 (ARCH-05) — 테마별 쪽을 옆으로 넘겨 봐요
-//  머리띠(제목 · 기간 · 사진 수 · 일정 연결 · 함께하는 사람) → 쪽 → 쪽 넘김 → 사진 넣기
+//  머리띠(제목 · 기간 · 사진 수 · 일정 연결 · 함께하는 사람) → 쪽 → 쪽 넘김 → 꾸미기
 //  - 사진 · 영상을 누르면 크게 보기
-//  - 공동 편집이 끝난 아카이브는 보기만 (사진 넣기 없음)
-//  - 꾸미기(7단계) · 설정(9단계) · 공유(커뮤니티 단계)는 아직 없어요
+//  - 꾸미기(사진 넣기 · 옮기기 · 캡션 · 대표)는 ArchiveEditView — 같은 모델을 함께 써요
+//  - 공동 편집이 끝난 아카이브는 보기만 (꾸미기 없음)
+//  - 설정(9단계) · 공유(커뮤니티 단계)는 아직 없어요
 //
-import PhotosUI
 import SwiftUI
 
 struct ArchiveDetailView: View {
     @State private var model: ArchiveDetailModel
-    @State private var picked: [PhotosPickerItem] = []
-    @State private var showUploadCard = false
+    @State private var editing = false
     @State private var viewing: ArchiveItem?
     @State private var showTrip = false
     @State private var toast: EGToast?
@@ -43,34 +42,20 @@ struct ArchiveDetailView: View {
             }
             .ignoresSafeArea()
         }
-        .overlay(alignment: .bottom) {
-            if showUploadCard {
-                ArchiveUploadCard(upload: model.upload,
-                                  onRetry: { Task { await model.retryUpload() } },
-                                  onClose: { showUploadCard = false; model.upload.reset() })
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 136) // 쪽 넘김 · 사진 넣기 버튼 위
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: showUploadCard)
         .egToast($toast)
         .toolbar(.hidden, for: .navigationBar)
         .egHidesTabBar()
         .task { await model.load() }
-        .onChange(of: picked) { _, items in
-            guard !items.isEmpty else { return }
-            picked = []
-            showUploadCard = true
-            Task { await model.addMedia(items) }
-        }
         .onChange(of: model.transientMessage) { _, message in
-            guard let message else { return }
+            guard let message, !editing else { return }
             toast = EGToast(message)
             model.transientMessage = nil
         }
         .fullScreenCover(item: $viewing) { item in
             ArchiveMediaViewer(items: model.items, startId: item.itemId)
+        }
+        .fullScreenCover(isPresented: $editing) {
+            ArchiveEditView(archive: model)
         }
         .navigationDestination(isPresented: $showTrip) {
             if let tripId = model.detail?.linkedTripId {
@@ -157,13 +142,9 @@ struct ArchiveDetailView: View {
     @ViewBuilder
     private var bottomBar: some View {
         if model.canAddMedia {
-            PhotosPicker(selection: $picked, maxSelectionCount: MediaLimit.batch,
-                         selectionBehavior: .ordered, matching: .any(of: [.images, .videos]),
-                         preferredItemEncoding: .current) {
-                Text("+ 사진 넣기")
-            }
-            .buttonStyle(.eg(.primary, fullWidth: true))
-            .disabled(model.upload.isRunning)
+            Button("꾸미기") { editing = true }
+                .buttonStyle(.eg(.primary, fullWidth: true))
+                .accessibilityHint("사진 넣기 · 옮기기 · 캡션 · 대표 사진")
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         } else {
