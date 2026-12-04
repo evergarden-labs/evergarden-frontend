@@ -101,6 +101,11 @@ final class RegionCatalog {
         return "\(Self.shortName(parent.name)) \(region.name)"
     }
 
+    /// 시군구가 속한 시/도 (목록을 아직 못 받았으면 nil)
+    func parent(of region: RegionSummary) -> RegionListItem? {
+        byCode[region.code]?.parentCode.flatMap { byCode[$0] }
+    }
+
     /// 시/도 줄임말: "제주특별자치도" → "제주", "경상남도" → "경남"
     static func shortName(_ sido: String) -> String {
         if let known = shortNames[sido] { return known }

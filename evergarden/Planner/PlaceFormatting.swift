@@ -22,6 +22,27 @@ nonisolated enum PlaceCategory {
         default: return nil
         }
     }
+
+    /// 검색 화면 분류 칩 (시안: 전체 · 관광지 · 음식점 · 숙박 · 문화시설)
+    static let filters: [(title: String, contentTypeId: String?)] = [
+        ("전체", nil), ("관광지", "12"), ("음식점", "39"), ("숙박", "32"), ("문화시설", "14"),
+        ("레포츠", "28"), ("쇼핑", "38"), ("축제·행사", "15"),
+    ]
+}
+
+/// 관광공사 글(소개 · 이용시간 · 휴무일 · 전화)에 섞인 HTML 태그를 걷어냄
+nonisolated enum TourText {
+    static func clean(_ raw: String?) -> String? {
+        guard var text = raw else { return nil }
+        text = text.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+        for (entity, char) in [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+            text = text.replacingOccurrences(of: entity, with: char)
+        }
+        text = text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
 }
 
 nonisolated enum GeoDistance {

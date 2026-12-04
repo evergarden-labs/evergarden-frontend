@@ -4,7 +4,7 @@
 //
 //  일정 상세 · PLAN-03 — 디자인 캔버스 '3 플래너 › PlannerDetail'
 //  - 위: 그날 장소를 순서대로 잇는 지도 (거리·반경 표시는 7번 '코스 지도' 단계)
-//  - 아래 시트: 제목 · 일자 탭 · 장소 목록(구간 직선거리) · 장소 담기 · AI 순서 정리
+//  - 아래 시트: 제목 · 일자 탭 · 장소 목록(구간 직선거리, 누르면 장소 상세) · 장소 검색 · AI 순서 정리
 //  - 연필 버튼: 일정 수정 시트 (이름 · 기간 · 여행지 · 삭제)
 //
 import MapKit
@@ -20,6 +20,8 @@ struct TripDetailView: View {
     @State private var showEdit = false
     @State private var askDelete = false
     @State private var isDeleting = false
+    @State private var showSearch = false
+    @State private var openedStop: PlaceSummary?
     @Environment(\.dismiss) private var dismiss
 
     init(model: TripDetailModel, onChanged: @escaping () -> Void = {}, onDeleted: @escaping (Int64) -> Void = { _ in }) {
@@ -72,7 +74,23 @@ struct TripDetailView: View {
                    confirmTitle: "삭제") {
             Task { await deleteTrip() }
         }
+        .navigationDestination(isPresented: $showSearch) {
+            if let trip = model.trip {
+                PlaceSearchView(model: PlaceSearchModel(trip: trip, day: model.currentDay?.dayNumber ?? 1)) { changed in
+                    guard changed else { return }
+                    Task {
+                        await model.load()
+                        onChanged()
+                    }
+                }
+            }
+        }
+        .navigationDestination(item: $openedStop) { place in
+            PlaceDetailView(placeId: place.placeId, summary: place)
+        }
         .task { if model.trip == nil { await model.load() } }
+        // 부제의 "제주 제주시"처럼 시/도를 붙이려면 지역 목록이 필요
+        .task { await RegionCatalog.shared.loadIfNeeded() }
     }
 
     // MARK: - 본문
@@ -227,7 +245,11 @@ struct TripDetailView: View {
                             }
                             .padding(.leading, 15)
                     }
-                    StopRow(number: index + 1, stop: stop)
+                    Button { openedStop = stop.place } label: {
+                        StopRow(number: index + 1, stop: stop)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("장소 정보 보기")
                 }
             }
         }
@@ -235,10 +257,7 @@ struct TripDetailView: View {
 
     private var actions: some View {
         HStack(spacing: 8) {
-            Button("+ 장소 검색") {
-                // TODO: 5번 단계 — 장소 검색
-                toast = EGToast("장소 검색은 곧 추가돼요.")
-            }
+            Button("+ 장소 검색") { showSearch = true }
             .buttonStyle(.eg(.secondary, size: .small, fullWidth: true))
 
             Button("주변 5km 추천") {
@@ -318,8 +337,13 @@ private struct StopRow: View {
                 }
             }
             Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.EG.lineDashed)
+                .accessibilityHidden(true)
         }
         .padding(.vertical, 8)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(number)번째, \(stop.place.title)")
     }
@@ -366,7 +390,9 @@ private struct TripDayMap: View {
             }
         }
         .onAppear { reposition() }
+        // 날을 바꾸거나 장소를 담고 뺐을 때 다시 맞춤
         .onChange(of: day?.dayNumber) { _, _ in reposition() }
+        .onChange(of: places.map(\.placeId)) { _, _ in reposition() }
         .accessibilityLabel(mapLabel)
     }
 
