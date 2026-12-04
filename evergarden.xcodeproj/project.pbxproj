@@ -10,6 +10,7 @@
 		EB49B9942FE14E10002145D3 /* KakaoSDKCommon in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = EB49B9912FE14E10002145D3 /* KakaoSDKCommon */; };
 		EB49B9952FE14E10002145D3 /* KakaoSDKAuth in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = EB49B9922FE14E10002145D3 /* KakaoSDKAuth */; };
 		EB49B9962FE14E10002145D3 /* KakaoSDKUser in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = EB49B9932FE14E10002145D3 /* KakaoSDKUser */; };
+		EB49B9A22FE14E20002145D3 /* NidThirdPartyLogin in Frameworks */ = {isa = PBXBuildFile; platformFilter = ios; productRef = EB49B9A12FE14E20002145D3 /* NidThirdPartyLogin */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +37,7 @@
 				EB49B9942FE14E10002145D3 /* KakaoSDKCommon in Frameworks */,
 				EB49B9952FE14E10002145D3 /* KakaoSDKAuth in Frameworks */,
 				EB49B9962FE14E10002145D3 /* KakaoSDKUser in Frameworks */,
+				EB49B9A22FE14E20002145D3 /* NidThirdPartyLogin in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -93,6 +95,7 @@
 				EB49B9912FE14E10002145D3 /* KakaoSDKCommon */,
 				EB49B9922FE14E10002145D3 /* KakaoSDKAuth */,
 				EB49B9932FE14E10002145D3 /* KakaoSDKUser */,
+				EB49B9A12FE14E20002145D3 /* NidThirdPartyLogin */,
 			);
 			productName = evergarden;
 			productReference = EB49B9662FE14DFC002145D3 /* evergarden.app */;
@@ -124,6 +127,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				EB49B9902FE14E10002145D3 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */,
+				EB49B9A02FE14E20002145D3 /* XCRemoteSwiftPackageReference "naveridlogin-sdk-ios-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = EB49B9672FE14DFC002145D3 /* Products */;
@@ -390,6 +394,14 @@
 				minimumVersion = 2.30.0;
 			};
 		};
+		EB49B9A02FE14E20002145D3 /* XCRemoteSwiftPackageReference "naveridlogin-sdk-ios-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/naver/naveridlogin-sdk-ios-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.2.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -407,6 +419,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EB49B9902FE14E10002145D3 /* XCRemoteSwiftPackageReference "kakao-ios-sdk" */;
 			productName = KakaoSDKUser;
+		};
+		EB49B9A12FE14E20002145D3 /* NidThirdPartyLogin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EB49B9A02FE14E20002145D3 /* XCRemoteSwiftPackageReference "naveridlogin-sdk-ios-swift" */;
+			productName = NidThirdPartyLogin;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

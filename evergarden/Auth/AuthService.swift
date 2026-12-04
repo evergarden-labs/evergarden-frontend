@@ -38,7 +38,11 @@ enum AuthService {
     static func signOut() async {
         try? await APIClient.shared.execute(.logout())
         await AuthSession.shared.signOut()
-        if lastProvider == .kakao { await KakaoLoginService.logout() }
+        switch lastProvider {
+        case .kakao: await KakaoLoginService.logout()
+        case .naver: NaverLoginService.logout()
+        case .google, nil: break
+        }
         lastProvider = nil
     }
 
@@ -60,7 +64,9 @@ enum AuthService {
         switch provider {
         case .kakao:
             return try await KakaoLoginService.login()
-        case .naver, .google:
+        case .naver:
+            return try await NaverLoginService.login()
+        case .google:
             // 다음 단계에서 붙입니다
             throw SocialLoginError.notConfigured(provider)
         }

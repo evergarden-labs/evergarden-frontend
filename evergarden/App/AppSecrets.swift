@@ -13,6 +13,14 @@ nonisolated enum AppSecrets {
         value(for: "KakaoNativeAppKey")
     }
 
+    /// 네이버 로그인 설정. 클라이언트 ID·시크릿·URL 스킴이 모두 있어야 값이 있음
+    static var naver: (clientID: String, clientSecret: String, urlScheme: String)? {
+        guard let id = value(for: "NaverClientID"),
+              let secret = value(for: "NaverClientSecret"),
+              let scheme = value(for: "NaverURLScheme") else { return nil }
+        return (id, secret, scheme)
+    }
+
     private static func value(for key: String) -> String? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
