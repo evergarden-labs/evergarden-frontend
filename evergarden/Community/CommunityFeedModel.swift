@@ -106,6 +106,19 @@ final class CommunityFeedModel {
         }
     }
 
+    // MARK: - 상세에서 바뀐 것 반영
+
+    /// 좋아요 · 수정 결과로 카드를 바꿔 끼워요 (목록에 없으면 그대로)
+    func apply(_ post: PostSummary) {
+        guard let index = posts.firstIndex(where: { $0.id == post.id }), posts[index] != post else { return }
+        posts[index] = post
+    }
+
+    /// 지운 글은 목록에서 빼요
+    func remove(postId: Int64) {
+        posts.removeAll { $0.id == postId }
+    }
+
     // MARK: - 정렬 · 지역
 
     func select(sort newSort: PostSort) async {

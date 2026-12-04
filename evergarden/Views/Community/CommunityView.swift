@@ -7,7 +7,7 @@
 //  아래: 게시물 카드 (글쓴이 · 지역 · 시간 → 대표 사진 → 한마디 → 좋아요 · 댓글 수)
 //
 //  디자인의 '코스 · 아카이브' 배지는 피드 응답(PostSummary)에 공유 종류가 없어 빼 두었어요.
-//  게시물 상세 · 글쓰기는 다음 단계에서 붙여요.
+//  카드를 누르면 게시물 상세로 가요. 글쓰기는 다음 단계에서 붙여요.
 //
 import SwiftUI
 
@@ -25,6 +25,14 @@ struct CommunityView: View {
             }
             .egPixelBackground(.community)
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: PostSummary.self) { post in
+                PostDetailView(post: post,
+                               onUpdate: { model.apply($0) },
+                               onDelete: { id, byMe in
+                                   model.remove(postId: id)
+                                   if byMe { toast = EGToast("게시물을 삭제했어요") }
+                               })
+            }
         }
         .task {
             await model.loadIfNeeded()
@@ -126,8 +134,11 @@ struct CommunityView: View {
             }
             LazyVStack(spacing: 14) {
                 ForEach(model.posts) { post in
-                    PostCard(post: post, regionText: regionText(post))
-                        .task { await model.loadMoreIfNeeded(current: post) }
+                    NavigationLink(value: post) {
+                        PostCard(post: post, regionText: regionText(post))
+                    }
+                    .buttonStyle(.plain)
+                    .task { await model.loadMoreIfNeeded(current: post) }
                 }
                 if model.isLoadingMore {
                     ProgressView()
@@ -237,19 +248,8 @@ struct PostCard: View {
     }
 
     private func thumbnail(_ url: URL) -> some View {
-        Color.EG.surfaceMuted
+        RemotePhoto(url: url)
             .frame(height: 170)
-            .overlay {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else if phase.error != nil {
-                        Image(systemName: "photo")
-                            .font(.system(size: 24))
-                            .foregroundStyle(Color.EG.textSecondary)
-                    }
-                }
-            }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .accessibilityHidden(true)
     }

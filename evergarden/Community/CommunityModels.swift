@@ -48,6 +48,91 @@ nonisolated enum PostSort: String, CaseIterable, Sendable {
     }
 }
 
+/// 올릴 때 무엇을 공유했는지. 원본이 지워진 뒤에도 남아요 (ADR-002)
+nonisolated enum ShareType: String, Decodable, Hashable, Sendable {
+    case course = "COURSE"
+    case archive = "ARCHIVE"
+    case both = "BOTH"
+
+    var includesCourse: Bool { self != .archive }
+    var includesArchive: Bool { self != .course }
+}
+
+/// 원본이 지워진 공유 (COMM-17)
+nonisolated enum DeletedShare: String, Decodable, Hashable, Sendable {
+    case course = "COURSE"
+    case archive = "ARCHIVE"
+}
+
+/// 상세에 담긴 공유 코스 — TripSummary 중 화면에 쓰는 것만
+nonisolated struct SharedCourseSummary: Decodable, Hashable, Sendable {
+    let tripId: Int64
+    let title: String
+    let startDate: DateOnly
+    let endDate: DateOnly
+    let regions: [RegionSummary]
+    let placeCount: Int
+    let thumbnailUrl: URL?
+}
+
+/// 상세에 담긴 공유 아카이브 — ArchiveSummary 중 화면에 쓰는 것만
+/// (보는 사람이 참여자가 아니면 myRole이 비어 올 수 있어 ArchiveSummary를 그대로 쓰지 않아요)
+nonisolated struct SharedArchiveSummary: Decodable, Hashable, Sendable {
+    let archiveId: Int64
+    let title: String
+    let theme: ArchiveTheme
+    let coverImageUrl: URL?
+    let itemCount: Int
+}
+
+/// 게시물 상세 (COMM-03 · COMM-17). 댓글은 따로 받아요
+nonisolated struct PostDetail: Decodable, Hashable, Sendable, Identifiable {
+    let postId: Int64
+    let author: PostAuthor
+    let content: String
+    let thumbnailUrl: URL?
+    var likeCount: Int
+    let commentCount: Int
+    var likedByMe: Bool
+    let regions: [RegionSummary]
+    let createdAt: Date
+    let shareType: ShareType
+    /// 지워졌으면 nil
+    let sharedCourse: SharedCourseSummary?
+    let sharedArchive: SharedArchiveSummary?
+    let deletedShare: [DeletedShare]?
+    /// 좋아요 수가 바뀌어도 함께 바뀌어서 '수정됨' 표시에는 못 써요
+    let updatedAt: Date?
+
+    var id: Int64 { postId }
+
+    var isCourseDeleted: Bool {
+        shareType.includesCourse && (sharedCourse == nil || deletedShare?.contains(.course) == true)
+    }
+
+    var isArchiveDeleted: Bool {
+        shareType.includesArchive && (sharedArchive == nil || deletedShare?.contains(.archive) == true)
+    }
+
+    /// 피드 카드에 되돌려 쓸 모양 (본문은 상세의 전체 글)
+    var summary: PostSummary {
+        PostSummary(postId: postId, author: author, content: content, thumbnailUrl: thumbnailUrl,
+                    likeCount: likeCount, commentCount: commentCount, likedByMe: likedByMe,
+                    regions: regions, createdAt: createdAt)
+    }
+}
+
+/// 좋아요 · 취소 결과 (COMM-07 · COMM-19)
+nonisolated struct LikeResult: Decodable, Hashable, Sendable {
+    let postId: Int64
+    let likeCount: Int
+    let likedByMe: Bool
+}
+
+nonisolated struct PostUpdateBody: Encodable, Sendable {
+    let content: String
+}
+
 // MARK: - 요청
 
 nonisolated extension APIRequest where Payload == [PostSummary], Meta == CursorMeta {
@@ -60,5 +145,36 @@ nonisolated extension APIRequest where Payload == [PostSummary], Meta == CursorM
     static func regionPosts(_ regionCode: String, sort: PostSort, cursor: String?, size: Int = PageSize.default) -> Self {
         .get("/regions/\(regionCode)/posts",
              query: [URLQueryItem(name: "sort", value: sort.rawValue)] + .cursor(cursor, size: size))
+    }
+}
+
+nonisolated extension APIRequest where Payload == PostDetail, Meta == EmptyMeta {
+    /// 상세 (COMM-03). 공유 원본만 지워졌으면 200 + deletedShare. 404 POST_NOT_FOUND
+    static func post(id: Int64) -> Self {
+        .get("/posts/\(id)")
+    }
+
+    /// 본문만 고쳐요. 공유 대상 · 지역은 못 바꿔요 (ADR-045). 403 NOT_RESOURCE_OWNER
+    static func updatePost(id: Int64, content: String) -> Self {
+        .patch("/posts/\(id)", body: PostUpdateBody(content: content))
+    }
+}
+
+nonisolated extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta {
+    /// 삭제 (COMM-06). 공유했던 코스 · 아카이브는 남아요. 403 NOT_RESOURCE_OWNER
+    static func deletePost(id: Int64) -> Self {
+        .delete("/posts/\(id)")
+    }
+}
+
+nonisolated extension APIRequest where Payload == LikeResult, Meta == EmptyMeta {
+    /// 좋아요 (COMM-07). 409 ALREADY_LIKED
+    static func likePost(id: Int64) -> Self {
+        .post("/posts/\(id)/like")
+    }
+
+    /// 좋아요 취소 (COMM-19). 409 NOT_LIKED
+    static func unlikePost(id: Int64) -> Self {
+        .delete("/posts/\(id)/like")
     }
 }
