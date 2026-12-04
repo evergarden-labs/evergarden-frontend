@@ -49,21 +49,13 @@ struct ArchiveEditView: View {
                 EGBanner(.info, title: "찍은 순서대로 놓아 봤어요", "적용하기 전에는 저장되지 않아요.")
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
-            } else if let conflict {
-                EGBanner(.warning, title: "\(conflict.nickname)님이 방금 이 \(conflict.itemId != nil ? "사진" : "스티커")을 바꿨어요.",
-                         "같은 것을 함께 고치면 나중에 저장된 쪽이 남아요.")
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .transition(.opacity)
-            } else if archive.realtime.state == .reconnecting {
-                EGBanner(.info, title: "연결이 잠깐 끊겼어요.", "다시 연결하면서 최신 상태를 불러오는 중이에요.")
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
             }
             canvas
                 .padding(.horizontal, 14)
                 .padding(.top, 12)
                 .frame(maxHeight: .infinity, alignment: .top)
+                // 잠깐 떴다 사라지는 알림은 쪽 위에 겹쳐요 — 쪽 크기가 흔들리지 않게
+                .overlay(alignment: .top) { liveBanner }
             pageControls
                 .padding(.vertical, 8)
             if editor.selected != nil {
@@ -217,6 +209,26 @@ struct ArchiveEditView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("지금 접속한 사람 \(others.map(\.nickname).joined(separator: ", "))")
         }
+    }
+
+    /// 함께 편집 알림 — 다른 사람이 내가 고르고 있는 걸 바꿨을 때 · 연결이 끊겼을 때
+    @ViewBuilder
+    private var liveBanner: some View {
+        Group {
+            if editor.isPreviewing {
+                EmptyView()
+            } else if let conflict {
+                EGBanner(.warning,
+                         title: "\(conflict.nickname)님이 방금 이 \(conflict.itemId != nil ? "사진을" : "스티커를") 바꿨어요.",
+                         "같은 것을 함께 고치면 나중에 저장된 쪽이 남아요.")
+            } else if archive.realtime.state == .reconnecting {
+                EGBanner(.info, title: "연결이 잠깐 끊겼어요.", "다시 연결하면서 최신 상태를 불러오는 중이에요.")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     private var saveText: String {

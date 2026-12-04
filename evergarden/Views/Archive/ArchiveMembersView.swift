@@ -62,8 +62,11 @@ struct ArchiveMembersView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            .refreshable { await model.archive.load() }
         }
         .egPixelBackground(.archive)
+        // 수락 · 거절 · 나가기는 실시간으로 오지 않아요 — 열 때마다 참여자를 새로 받아요
+        .task { await model.archive.load() }
         .egConfirm(isPresented: $confirm,
                    title: model.isOwner ? "공동 편집을 끝낼까요?" : "이 아카이브에서 나갈까요?",
                    message: model.isOwner ? "모두 보기만 할 수 있게 돼요. 참여자는 복제해서 자기 아카이브로 가져갈 수 있어요."

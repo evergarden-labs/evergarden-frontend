@@ -211,7 +211,11 @@ final class ArchiveDetailModel {
         case .collaborationClosed:
             realtime.stop()
             Task { await load() }
-        case .editorJoined, .editorLeft:
+        case .editorJoined(let editor):
+            // 서버는 초대 수락을 따로 알리지 않아요 — 참여 중 목록에 없던 사람이 들어오면 다시 받아요
+            let isJoined = detail.collaborators.contains { $0.userId == editor.userId && $0.status == .joined }
+            if !isJoined { Task { await load() } }
+        case .editorLeft:
             break
         }
     }
