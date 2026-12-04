@@ -5763,7 +5763,9 @@ components:
 
     ArchiveLayout:
       type: object
-      description: 테마 캔버스 위의 배치. 좌표와 크기는 캔버스 폭을 1.0으로 본 비율입니다
+      description: |
+        테마 캔버스 위의 배치. page는 놓인 쪽(0부터), 좌표와 크기는 그 쪽의 폭을 1.0으로 본 비율입니다.
+        요청에서 page를 빼면 0으로 처리합니다. 응답에는 항상 들어 있습니다.
       required: [x, y, width, height]
       properties:
         x: { type: number, format: double, minimum: 0, maximum: 1 }
@@ -5774,6 +5776,12 @@ components:
           type: number
           format: double
           description: 시계 방향 각도(도). 기본 0
+        page:
+          type: integer
+          minimum: 0
+          maximum: 99
+          default: 0
+          description: 놓인 쪽 번호(0부터)
 
     ArchiveItem:
       type: object

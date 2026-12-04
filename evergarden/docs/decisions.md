@@ -57,9 +57,16 @@
 
 지역과 장소의 기본키에 한국관광 콘텐츠랩의 코드를 그대로 씁니다.
 
-**이유** — 관광지 조회 응답에 담겨 오는 `areacode`·`sigungucode`를 매핑 없이 바로 조인할 수 있습니다.
+**이유** — 관광지 목록 조회(`areaBasedList2`) 응답에 담겨 오는 법정동 코드
+(`lDongRegnCd`·`lDongSignguCd`)를 매핑 없이 바로 조인할 수 있습니다.
 자체 체계를 만들면 매핑 테이블을 영원히 관리해야 합니다.
 대신 외부 API에는 FK를 걸 수 없으므로 마스터 테이블로 적재하고 주기적으로 동기화합니다.
+
+> 처음에는 이 필드를 콘텐츠랩의 `areacode`·`sigungucode`(관광지 자체 지역 분류)로
+> 적어 뒀는데, 실제로 `RegionSyncService`·`PlaceSyncSupport`가 쓰는 건 법정동 코드
+> 계열인 `ldongCode2`·`areaBasedList2`의 `lDongRegnCd`/`lDongSignguCd`다
+> (`docs/place-data-sync.md`) — 결정 자체(콘텐츠랩/법정동 코드를 그대로 PK로 쓴다)는
+> 그대로지만, 어느 코드 체계인지를 바로잡았다.
 
 **영향** — `regions`·`places` 테이블 / MAP·GARDEN·COMM-02
 
@@ -1356,6 +1363,144 @@ Spring Bean이 아니라 DB/presign에 접근할 수 없어서입니다.
 `ArchiveCopyService.duplicate()`·`importShared()`(스티커 복제 추가) /
 `ArchiveMapper.toDetail()`(`decorations` 필드 추가) / `ARCHIVE_DECORATION_NOT_FOUND` 코드 신설 /
 `docs/realtime-editing.md`에 `decoration.added`·`updated`·`removed` 이벤트 추가
+
+---
+
+### ADR-073 · 지역 목록은 페이지 없이 한 번에 돌려주고, 전용 유저 스토리를 새로 만들지 않는다
+
+`GET /regions`를 새로 만듭니다(iOS 프론트 요청). `RegionSummary`(code·name·level)에
+`parentCode`·중심 좌표를 더한 `RegionListItem` 배열을 코드 오름차순으로 돌려줍니다.
+지역은 285건(시/도 16·시군구 269, `docs/place-data-sync.md`와 일치)뿐이고 콘텐츠랩
+동기화 전까지는 거의 안 바뀌어서, 페이지를 나누지 않습니다.
+
+**전용 유저 스토리를 새로 만들지 않습니다** — 이 오퍼레이션은 그 자체로 화면이
+아니라, PLAN-01(일정 생성)·PLAN-04(일정 수정)·PLAN-06(장소 검색)·COMM-02(지역별
+피드)가 전부 요구하는 `regionCode`를 얻을 방법이 없어서 추가하는 지원용
+엔드포인트입니다. `x-user-stories`에 네 스토리를 모두 적어 "누가 이걸 쓰는지"를
+남깁니다 — 한 오퍼레이션이 여러 스토리를 섬기는 선례는 이미 있습니다
+(`updateArchiveItem`이 `[ARCH-06, ARCH-07]`을 쓰는 것과 같은 방식).
+
+**`RegionSummary`를 고치지 않고 `RegionListItem`을 새로 만듭니다** — `RegionSummary`는
+이미 게시물·여행 일정 등 여러 응답에서 "지역 하나를 가볍게 가리킬 때" 재사용되고
+있어, 거기에 좌표·`parentCode`를 더하면 그 맥락들까지 영향을 받습니다. `RegionDetail`이
+이미 쓰는 "`RegionSummary`를 `allOf`로 확장" 방식을 그대로 따라 분리했습니다.
+
+**필터는 선택이고, 안 맞아도 오류가 아닙니다** — `level`·`parentCode`는 둘 다
+없어도 되고, `parentCode`가 존재하지 않는 코드여도 빈 배열만 돌려줍니다
+(`REGION_NOT_FOUND`를 던지지 않음) — 이 오퍼레이션은 "조건에 맞는 것 보여주기"이지
+"그 지역이 있는지 확인하기"가 아니기 때문입니다. `level`이 `SIDO`·`SIGUNGU`가
+아니면 열거형 바인딩 실패로 자동으로 `INVALID_REQUEST`가 됩니다(기존 공통 처리,
+새 코드 불필요).
+
+**영향** — PLAN-01·04·06, COMM-02 / `RegionListItem` 스키마(신규) /
+`RegionRepository.search()`(신규) / `RegionService.listRegions()`(신규) /
+`RegionController.listRegions()`(신규)
+
+---
+
+### ADR-074 · 탈퇴 유예 만료 익명화는 로그인 시점이 아니라 매일 도는 배치로 처리한다
+
+ADR-054가 "30일 후: 닉네임과 프로필 이미지를 지우고 소셜 계정 연결을 끊는다"고
+정했지만 실제로 그걸 하는 코드가 없었습니다 — `AuthService.checkLoginable()`은
+`SocialAccount` 행이 언제 생겼든 상관없이 `WITHDRAWN` 상태면 항상
+`USER_WITHDRAWN`을 던져서, 유예가 지나도 같은 소셜 계정으로 재가입할 길이
+영원히 없었습니다(iOS 프론트가 확인 요청으로 지적).
+
+**로그인 시점에 끊지 않고, 매일 도는 배치로 끊습니다** — 로그인 시도가 들어왔을 때
+그 자리에서 유예 만료를 확인해 연결을 끊는 방식도 가능하지만, 그러면 "탈퇴
+회원이 다시 로그인을 시도해야만" 정리가 일어나 끝까지 로그인하지 않는 탈퇴
+회원의 닉네임·소셜 연결이 영원히 남습니다. 유예 중 점유된 닉네임을 다른 사람이
+다시 쓸 수 있게 하려면 로그인 여부와 무관하게 정리돼야 해서, `TimeCapsuleUnlockScheduler`와
+같은 자정 직후 `@Scheduled` 배치(`WithdrawalCleanupScheduler`)로 뗍니다.
+
+**닉네임은 지우는 대신 `탈퇴회원{id}`로 바꿉니다** — `users.nickname`이
+`NOT NULL`·`UNIQUE`(ADR-025·053)라 비울 수 없습니다. `id`를 붙이면 다른
+탈퇴 회원과도 겹치지 않으면서, 더 이상 실제 닉네임 패턴과 겹치지 않아 그 자리에서
+점유가 풀립니다.
+
+**영향** — AUTH-04·AUTH-07 / `User.anonymize()`(신규) /
+`UserRepository.findByStatusAndWithdrawnAtLessThanEqual()`(신규) /
+`SocialAccountRepository.deleteByUser_Id()`(신규) /
+`AuthService.anonymizeExpiredWithdrawals()`(신규) /
+`WithdrawalCleanupScheduler`(신규)
+
+---
+
+### ADR-075 · 마스터 데이터 4종(지역·장소·식물·관리자) 시딩은 배포 파이프라인에 올리지 않는다
+
+`regions`(`SyncRegionsRunner`) · `places`(`SyncPlacesRunner`, ADR 직전 항목) ·
+`garden_objects`(`scripts/seed-garden-objects.sql`) · `admins`
+(`GenerateAdminPasswordHash` + 수동 INSERT) 전부 `.github/workflows/deploy.yml`·
+`scripts/deploy.sh` 어디에도 끼지 않습니다. 매 배포(blue/green)마다 Flyway
+스키마 마이그레이션만 자동으로 돕니다 — 이 넷은 **의도적으로** 거기 안
+끼웁니다.
+
+**넷 다 "최초 1회 또는 사람이 드물게" 성격이라, 매 배포에 넣을 이유가
+없습니다:**
+
+- **regions** — 285건, 거의 안 바뀜. 매 배포마다 TourAPI·카카오 로컬을
+  수백 번 호출할 이유가 없습니다.
+- **places** — 약 5만 건, 전국 단위로 수백~수천 번 외부 API를 호출하는
+  무거운 작업입니다. 매 배포마다 돌리면 배포 시간이 늘고 TourAPI 호출
+  한도에 걸릴 위험이 있습니다. 이미 매일 새벽 3시 `PlaceIncrementalSyncScheduler`가
+  "어제 이후 바뀐 것만" 자동으로 반영하므로, 최초 1회 채워두면 그 뒤로는
+  이 스케줄러가 최신 상태를 유지합니다 — 전체 재시딩을 반복할 이유가
+  없습니다.
+- **garden_objects** — 외부 API가 아니라 기획이 지역별로 손으로 고른
+  콘텐츠입니다. 배포 자동화가 아니라 콘텐츠를 추가할 때마다 사람이
+  검토해서 돌리는 작업입니다.
+- **admins** — 관리자 계정 생성입니다. CI/CD가 코드만으로 관리자 계정을
+  자동으로 만들게 두면 안 됩니다(보안).
+
+**그래서 이 넷은 각자의 수동 도구(러너·스크립트·수동 INSERT)로 남깁니다.**
+배포 파이프라인에 끼워 넣고 싶어질 수 있어, 왜 일부러 안 했는지를 여기
+남겨 둡니다 — 나중에 "이거 왜 자동화 안 돼 있지"라는 질문이 나오면 이
+항목을 먼저 봅니다.
+
+**영향** — 운영 규칙(코드 변경 없음) / `.github/workflows/deploy.yml` ·
+`scripts/deploy.sh` · `SyncRegionsRunner` · `SyncPlacesRunner` ·
+`scripts/seed-garden-objects.sql` · `GenerateAdminPasswordHash`
+
+---
+
+### ADR-076 · 아카이브는 쪽 단위다. 쪽 번호는 `layout.page`
+
+네 테마(책·앨범·폴라로이드·스크랩북) 모두 꾸미기 디자인이 쪽을 넘기는
+방식이라, `ArchiveLayout`에 `page`(정수, 0부터)를 추가합니다. `x`·`y`·
+`width`·`height`는 그대로 0~1이고, 이제 **그 쪽 안에서의 비율**입니다
+(의미만 좁아지고 범위는 그대로입니다). 사진 항목(`archive_items.layout`)·
+스티커(`archive_decorations.layout`)·`layoutTemplate` 전부 같은 타입을
+쓰므로 다 같이 적용됩니다(iOS 프론트 요청 — 사진이 10장을 넘으면 캔버스
+한 장에 안 들어가고, 스티커는 쪽 정보가 없으면 쪽을 넘겨도 늘 같은 자리에
+보임).
+
+**호환** — 요청에서 `page`를 빼면 0, DB에 이미 저장된 옛 JSONB 행(`page`
+없음)을 읽어도 0입니다. `rotation`이 이미 같은 방식으로 기본값 처리되고
+있어서, record의 `int` 필드 자체가 공짜로 해 주는 일입니다 — 별도의
+null-허용 래퍼나 compact constructor가 필요 없습니다. 응답에는 항상
+`page`가 들어갑니다(0이어도 빼지 않음).
+
+**검증** — `0 ≤ page ≤ 99`, 벗어나면 `400 INVALID_REQUEST`.
+`ArchiveItemService.validateLayout`·`ArchiveDecorationService.validateLayout`
+둘 다 같은 규칙입니다. 빈 쪽(사진·스티커가 하나도 없는 쪽)은 허용합니다 —
+전체 쪽 수는 저장하지 않고, 앱이 가장 큰 `page` + 1로 그립니다. 쪽 수를
+따로 저장하는 기능(`pageCount`)은 필요해지면 그때 다시 결정합니다.
+
+**서버 기본 배치** — `ArchiveItemService.defaultLayout`(layout 없이 담을
+때)은 한 쪽에 3칸씩 채우고 다음 쪽으로 넘깁니다. 새로 담는 사진은 지금
+아카이브의 가장 큰 `page` + 1부터 시작합니다 — 이미 꾸민 쪽에 겹쳐 들어가지
+않게 하기 위해서입니다. 앱이 5단계(사진 올리기)에서 layout 없이 담는
+흐름을 그대로 쓸 수 있습니다.
+
+**영향 없는 곳** — `ArchiveCopyService`는 `ArchiveLayout`을 통째로
+복사하므로 바꿀 것이 없습니다(복제·가져오기에서 `page`도 그대로 따라감).
+`ArchiveLayoutRequest`(`PUT /items/layout`)·실시간 편집 이벤트(ADR-051)도
+`layout`을 그대로 싣기만 하므로 바꿀 것이 없습니다.
+
+**영향** — `archive/entity/ArchiveLayout.java` / `ArchiveItemService`
+(`validateLayout`·`defaultLayout`, 신규 `nextDefaultPage`) /
+`ArchiveDecorationService.validateLayout` / `static/evergardenapi.yaml`
+`ArchiveLayout` / `docs/erd.md` `archive_items`·`archive_decorations`
 
 ---
 
