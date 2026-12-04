@@ -174,7 +174,7 @@ final class ArchiveEditModel {
         let target = index + delta
         guard list.indices.contains(target) else { return }
         list.swapAt(index, target)
-        let packed = repacked(list)
+        let packed = ArchiveSlots.repacked(list, theme: theme)
         await perform { try await saveAll(packed) }
         if let page = ArchivePaging.pageIndex(of: item.itemId, in: archive.pages) { archive.currentPage = page }
     }
@@ -208,7 +208,7 @@ final class ArchiveEditModel {
             _ = try await client.data(.removeArchiveItem(archiveId: archive.archiveId, itemId: item.itemId))
             if !isFreeLayout, !rest.isEmpty {
                 // 서버가 남은 순서를 1부터 다시 채우므로 같은 규칙으로 맞춰 보내요
-                try await saveAll(repacked(rest))
+                try await saveAll(ArchiveSlots.repacked(rest, theme: theme))
             } else {
                 await archive.load()
             }
@@ -281,7 +281,7 @@ final class ArchiveEditModel {
         selectedId = nil
         selectedStickerId = nil
         showsStickerDrawer = false
-        preview = repacked(list)
+        preview = ArchiveSlots.repacked(list, theme: theme)
         archive.currentPage = 0
     }
 
@@ -307,19 +307,6 @@ final class ArchiveEditModel {
                 copy.layout.page = page.index
                 return copy
             }
-        }
-    }
-
-    /// 읽는 순서대로 테마 장수씩 쪽을 나누고 디자인 자리에 놓음
-    private func repacked(_ list: [ArchiveItem]) -> [ArchiveItem] {
-        let per = ArchivePaging.perPage(theme)
-        return list.enumerated().map { index, item in
-            var copy = item
-            var layout = ArchiveSlots.slot(theme, at: index % per)
-            layout.page = min(index / per, ArchiveLayoutLimit.maxPage)
-            copy.layout = layout
-            copy.sortOrder = index + 1
-            return copy
         }
     }
 

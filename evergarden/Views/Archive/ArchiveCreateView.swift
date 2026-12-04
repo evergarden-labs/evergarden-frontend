@@ -145,7 +145,7 @@ struct ArchiveCreateView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(options) { option in
-                        DesignTile(option: option, selected: option.key == designKey) {
+                        ArchiveDesignTile(option: option, selected: option.key == designKey) {
                             endEditing()
                             designKey = option.key
                         }
@@ -436,7 +436,8 @@ private struct ThemeScene: View {
 
 // MARK: - 디자인 칸
 
-private struct DesignTile: View {
+/// 설정 화면에서도 써요
+struct ArchiveDesignTile: View {
     let option: ArchiveDesignOption
     let selected: Bool
     let action: () -> Void

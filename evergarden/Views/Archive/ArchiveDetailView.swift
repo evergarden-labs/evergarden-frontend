@@ -7,7 +7,8 @@
 //  - 사진 · 영상을 누르면 크게 보기
 //  - 꾸미기(사진 넣기 · 옮기기 · 캡션 · 대표)는 ArchiveEditView — 같은 모델을 함께 써요
 //  - 공동 편집이 끝난 아카이브는 보기만 (꾸미기 없음)
-//  - 설정(9단계) · 공유(커뮤니티 단계)는 아직 없어요
+//  - 머리띠 톱니 → 설정(ArchiveSettingsView). 지우면 목록으로 돌아가요
+//  - 공유(커뮤니티 단계)는 아직 없어요
 //
 import SwiftUI
 
@@ -16,6 +17,7 @@ struct ArchiveDetailView: View {
     @State private var editing = false
     @State private var viewing: ArchiveItem?
     @State private var showTrip = false
+    @State private var showSettings = false
     @State private var toast: EGToast?
     @Environment(\.dismiss) private var dismiss
 
@@ -30,7 +32,8 @@ struct ArchiveDetailView: View {
     var body: some View {
         let style = ArchiveDetailStyle(theme: model.theme, designKey: model.designKey)
         VStack(spacing: 0) {
-            ArchiveDetailHeader(model: model, style: style, onBack: { dismiss() }, onTrip: { showTrip = true })
+            ArchiveDetailHeader(model: model, style: style, onBack: { dismiss() }, onTrip: { showTrip = true },
+                                onSettings: { showSettings = true })
             content
         }
         .background {
@@ -61,6 +64,17 @@ struct ArchiveDetailView: View {
             if let tripId = model.detail?.linkedTripId {
                 TripDetailView(model: TripDetailModel(tripId: tripId))
             }
+        }
+        .navigationDestination(isPresented: $showSettings) {
+            // 지우면 설정을 닫고, 돌아오는 애니메이션이 끝나면 보기도 닫아 목록으로 (목록은 돌아올 때 새로 받아요)
+            // 설정이 위에 있을 땐 보기 화면의 dismiss가 먹지 않아서 차례로 닫아요
+            ArchiveSettingsView(archive: model, onDeleted: {
+                showSettings = false
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    dismiss()
+                }
+            })
         }
     }
 
@@ -160,6 +174,7 @@ private struct ArchiveDetailHeader: View {
     let style: ArchiveDetailStyle
     var onBack: () -> Void
     var onTrip: () -> Void
+    var onSettings: () -> Void
 
     private let cream = Color(hex: "#FFF1DC")
 
@@ -183,8 +198,19 @@ private struct ArchiveDetailHeader: View {
                     .overlay(Capsule().stroke(cream.opacity(0.7), lineWidth: 1.5))
                     .shadow(color: Color(hex: "#2E1D12").opacity(0.45), radius: 0, y: 1)
                 Spacer()
-                // 설정(9단계) 자리 — 가운데 맞춤용
-                Color.clear.frame(width: 44, height: 44)
+                if model.canOpenSettings {
+                    Button(action: onSettings) {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 19, weight: .bold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("아카이브 설정")
+                } else {
+                    // 가운데 맞춤용
+                    Color.clear.frame(width: 44, height: 44)
+                }
             }
 
             Text(model.title)
