@@ -44,10 +44,16 @@ nonisolated struct KeychainTokenStore: TokenStore {
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
-        let status = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
+        var status = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
-            SecItemAdd(baseQuery.merging(attributes) { $1 } as CFDictionary, nil)
+            status = SecItemAdd(baseQuery.merging(attributes) { $1 } as CFDictionary, nil)
         }
+        #if DEBUG
+        // 저장 실패가 조용히 묻히지 않게. -34018(errSecMissingEntitlement)은 서명 없이 빌드한 앱에서 남
+        if status != errSecSuccess {
+            print("🥀 [Keychain] 토큰 저장 실패 status=\(status)")
+        }
+        #endif
     }
 
     func clear() {
