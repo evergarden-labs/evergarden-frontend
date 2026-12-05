@@ -243,8 +243,7 @@ struct PostComposeView: View {
 
     private var regionSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            (Text("여행 지역 ").font(.egBody(13, .bold))
-                + Text("· 코스 없이 올리면 꼭 골라주세요").font(.egBody(13)).foregroundColor(Color(hex: "#A0521A")))
+            Text("\(Text("여행 지역 ").font(.egBody(13, .bold)))\(Text("· 코스 없이 올리면 꼭 골라주세요").font(.egBody(13)).foregroundColor(Color(hex: "#A0521A")))")
                 .foregroundStyle(Color.EG.textBody)
                 .padding(.top, 4)
             RegionPicker(selection: $model.regions)

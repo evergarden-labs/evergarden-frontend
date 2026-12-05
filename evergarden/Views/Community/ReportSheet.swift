@@ -145,8 +145,7 @@ struct ReportSheet: View {
                 .padding(.top, -4)
 
             if model.alreadyReported {
-                (Text("이미 신고한 \(model.target.noun)이에요.").bold()
-                    + Text(" 같은 \(model.target.noun)은 한 번만 신고할 수 있어요. 운영자가 검토하고 있어요."))
+                Text("\(Text("이미 신고한 \(model.target.noun)이에요.").bold()) 같은 \(model.target.noun)은 한 번만 신고할 수 있어요. 운영자가 검토하고 있어요.")
                     .font(.egBody(12))
                     .foregroundStyle(Color(hex: "#7A4E0E"))
                     .lineSpacing(3)

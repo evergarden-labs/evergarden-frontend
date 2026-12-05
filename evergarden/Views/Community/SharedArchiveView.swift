@@ -106,9 +106,9 @@ struct SharedArchiveView: View {
                 .shadow(color: Color(hex: "#2E1D12"), radius: 0, y: 3)
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
-            (Text(authorName).font(.egBody(13, .bold)).foregroundColor(cream)
-                + Text("의 아카이브" + (model.subtitle.isEmpty ? "" : " · \(model.subtitle)"))
-                    .font(.egBody(13, .bold)).foregroundColor(Color(hex: "#FFF6E8")))
+            let rest = Text("의 아카이브" + (model.subtitle.isEmpty ? "" : " · \(model.subtitle)"))
+                .font(.egBody(13, .bold)).foregroundColor(Color(hex: "#FFF6E8"))
+            Text("\(Text(authorName).font(.egBody(13, .bold)).foregroundColor(cream))\(rest)")
                 .shadow(color: Color(hex: "#2E1D12").opacity(0.55), radius: 0, y: 1)
         }
         .foregroundStyle(cream)

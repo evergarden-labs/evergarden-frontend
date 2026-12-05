@@ -506,11 +506,10 @@ private struct SharedCourseCard: View {
             ShareThumb(url: course.thumbnailUrl, symbol: "point.topleft.down.to.point.bottomright.curvepath",
                        tint: Color(hex: "#EAF3E0"), line: Color(hex: "#CFE6C6"))
             VStack(alignment: .leading, spacing: 3) {
-                (Text("여행 코스 ").font(.egBody(15, .bold))
-                    + Text(([regionText, TripFormatting.length(course.startDate, course.endDate), "\(course.placeCount)곳"]
-                        .compactMap { $0 }).map { "· \($0)" }.joined(separator: " "))
-                        .font(.egBody(12))
-                        .foregroundColor(Color.EG.textSecondary))
+                let meta = [regionText, TripFormatting.length(course.startDate, course.endDate), "\(course.placeCount)곳"]
+                    .compactMap { $0 }.map { "· \($0)" }.joined(separator: " ")
+                let metaText = Text(meta).font(.egBody(12)).foregroundColor(Color.EG.textSecondary)
+                Text("\(Text("여행 코스 ").font(.egBody(15, .bold)))\(metaText)")
                     .foregroundStyle(Color.EG.textBody)
                 Text(course.title)
                     .font(.egBody(13))
@@ -554,10 +553,9 @@ private struct SharedArchiveCard: View {
             ShareThumb(url: archive.coverImageUrl, symbol: "photo.on.rectangle.angled",
                        tint: Color(hex: "#8E3B3B"), line: Color(hex: "#2E1D12"), symbolColor: .white)
             VStack(alignment: .leading, spacing: 3) {
-                (Text("아카이브 ").font(.egBody(15, .bold))
-                    + Text("· \(archive.theme.name) · 사진·영상 \(archive.itemCount)")
-                        .font(.egBody(12))
-                        .foregroundColor(Color.EG.textSecondary))
+                let metaText = Text("· \(archive.theme.name) · 사진·영상 \(archive.itemCount)")
+                    .font(.egBody(12)).foregroundColor(Color.EG.textSecondary)
+                Text("\(Text("아카이브 ").font(.egBody(15, .bold)))\(metaText)")
                     .foregroundStyle(Color.EG.textBody)
                 Text("\(archive.title). 가져오면 사진은 빼고 틀만 복사돼요.")
                     .font(.egBody(13))

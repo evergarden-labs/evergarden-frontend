@@ -145,8 +145,7 @@ struct SharedCourseView: View {
                 .foregroundStyle(Color.EG.textBody)
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
-            (Text(authorName).font(.egBody(13, .bold)).foregroundColor(Color.EG.textBody)
-                + Text(" · " + subtitle(trip)).font(.egBody(13)).foregroundColor(Color.EG.textSecondary))
+            Text("\(Text(authorName).font(.egBody(13, .bold)).foregroundColor(Color.EG.textBody))\(Text(" · " + subtitle(trip)).font(.egBody(13)).foregroundColor(Color.EG.textSecondary))")
                 .lineLimit(2)
         }
     }
@@ -264,8 +263,7 @@ private struct SharedStopRow: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                (Text(stop.place.title).font(.egBody(15, .bold)).foregroundColor(Color.EG.textBody)
-                    + Text(category.map { " · \($0)" } ?? "").font(.egBody(12)).foregroundColor(Color.EG.textSecondary))
+                Text("\(Text(stop.place.title).font(.egBody(15, .bold)).foregroundColor(Color.EG.textBody))\(Text(category.map { " · \($0)" } ?? "").font(.egBody(12)).foregroundColor(Color.EG.textSecondary))")
                     .lineLimit(2)
                 if let memo = stop.memo, !memo.isEmpty {
                     Text(memo)
