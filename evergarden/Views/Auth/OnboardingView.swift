@@ -6,10 +6,11 @@
 //  - 닉네임: 한글·영문·숫자 1~20자, 중복 불가 (ADR-025 · ADR-053)
 //  - '중복 확인'을 통과해야 입장할 수 있음. 글자를 바꾸면 확인이 풀림
 //  - 중복 확인은 미리보기라 저장 때 409 NICKNAME_DUPLICATED가 올 수 있음 → 다시 '사용 중' 상태로 (ADR-069)
-//  - 건너뛰기: 서버가 '여행자####' 닉네임을 정해 줌 (ADR-050)
+//  - 건너뛰기: 서버가 '여행자####' 닉네임을 정해 줌 (ADR-050). 고른 사진도 쓰지 않음
+//  - 프로필 사진(선택): 고르면 동그라미에 미리 보여 주고, '정원 입장하기' 때 올려서
+//    completeOnboarding(profileMediaId:)로 보냄 (ADR-068 · ProfilePhotoDraft)
 //
-//  프로필 사진(선택)은 미디어 업로드를 붙인 뒤 추가합니다.
-//
+import PhotosUI
 import SwiftUI
 
 struct OnboardingView: View {
@@ -20,6 +21,8 @@ struct OnboardingView: View {
     @State private var isSubmitting = false
     @State private var isSkipping = false
     @State private var toast: EGToast?
+    @State private var photo = ProfilePhotoDraft()
+    @State private var photoItem: PhotosPickerItem?
     @FocusState private var fieldFocused: Bool
 
     private enum NicknameCheck: Equatable {
@@ -62,6 +65,17 @@ struct OnboardingView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .egToast($toast, bottomInset: 24)
         .disabled(isSubmitting || isSkipping)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task {
+                do throws(ProfilePhotoDraft.Failure) {
+                    try await photo.pick(item)
+                } catch {
+                    toast = EGToast(error.message)
+                }
+                photoItem = nil
+            }
+        }
     }
 
     // MARK: - 위: 크림색 판
@@ -110,7 +124,28 @@ struct OnboardingView: View {
             .ignoresSafeArea(edges: .top)
     }
 
+    @ViewBuilder
     private var avatar: some View {
+        if let image = photo.image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 92, height: 92)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Color.EG.outline, lineWidth: 3))
+                .accessibilityLabel("고른 프로필 사진")
+        } else {
+            fairyAvatar
+                .overlay {
+                    if photo.isLoading {
+                        Circle().fill(.black.opacity(0.25))
+                        ProgressView().tint(.white)
+                    }
+                }
+        }
+    }
+
+    private var fairyAvatar: some View {
         Image("mascot_fairy")
             .resizable()
             .interpolation(.none)
@@ -124,22 +159,19 @@ struct OnboardingView: View {
             .accessibilityLabel("기본 프로필 이미지")
     }
 
-    /// 프로필 사진 선택 (선택) — 아직 동작하지 않는 자리 표시용 버튼
-    /// TODO: 미디어 업로드(POST /media/upload-urls → S3 → /media/complete)를 만든 뒤
-    ///       PhotosPicker로 고르고 completeOnboarding(profileMediaId:)에 넘깁니다 (ADR-068)
+    /// 프로필 사진 선택 (선택) — 고르면 '사진 바꾸기'로
     private var photoButton: some View {
-        Button {
-            toast = EGToast("프로필 사진은 곧 추가할 수 있어요.")
-        } label: {
+        PhotosPicker(selection: $photoItem, matching: .images, preferredItemEncoding: .current) {
             HStack(spacing: 8) {
                 Image(systemName: "camera")
                     .font(.system(size: 16, weight: .semibold))
                     .accessibilityHidden(true)
-                Text("프로필 사진 선택 (선택)")
+                Text(photo.hasPhoto ? "사진 바꾸기" : "프로필 사진 선택 (선택)")
                     .font(.egBody(14, .bold))
             }
         }
         .buttonStyle(.eg(.secondary, size: .small))
+        .disabled(photo.isLoading)
     }
 
     private var nicknameField: some View {
@@ -232,7 +264,7 @@ struct OnboardingView: View {
                 }
             }
             .buttonStyle(.eg(.primary, size: .large, fullWidth: true))
-            .disabled(check != .available)
+            .disabled(check != .available || photo.isLoading)
 
             Text("건너뛰면 ‘여행자1234’ 같은 이름이 자동으로 정해져요.\n마이페이지에서 언제든 바꿀 수 있어요.")
                 .font(.egCaption)
@@ -301,10 +333,13 @@ struct OnboardingView: View {
         isSubmitting = true
         defer { isSubmitting = false }
         do {
-            let profile = try await APIClient.shared.data(.completeOnboarding(nickname: nickname))
+            let mediaId = try await photo.upload()
+            let profile = try await APIClient.shared.data(.completeOnboarding(nickname: nickname, profileMediaId: mediaId))
             appSession.didFinishOnboarding(profile)
         } catch let error as APIError {
             await handle(error)
+        } catch let failure as ProfilePhotoDraft.Failure {
+            toast = EGToast(failure.message)
         } catch {
             toast = EGToast(error.localizedDescription)
         }
@@ -328,6 +363,10 @@ struct OnboardingView: View {
         case .nicknameDuplicated:
             // 확인과 저장 사이에 다른 사람이 먼저 가져감
             check = .taken
+        case .mediaNotFound, .notResourceOwner, .invalidMediaFormat:
+            // 올린 사진을 서버가 못 쓰면 다음엔 새로 올림
+            photo.forgetUpload()
+            toast = EGToast("사진을 저장하지 못했어요. 다른 사진으로 다시 시도하거나 사진 없이 입장해 주세요.")
         case .onboardingAlreadyCompleted:
             // 다른 기기 등에서 이미 마침 → 내 정보를 다시 받아 그대로 입장
             if let profile = try? await APIClient.shared.data(.myProfile()) {
