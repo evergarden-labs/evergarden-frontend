@@ -130,6 +130,15 @@ nonisolated struct LikeResult: Decodable, Hashable, Sendable {
     let likedByMe: Bool
 }
 
+/// 게시물 올리기 (COMM-04). tripId · archiveId 중 하나는 있어야 하고, 코스가 없으면 regionCodes 필수
+nonisolated struct PostCreateBody: Encodable, Sendable {
+    let content: String
+    let tripId: Int64?
+    let archiveId: Int64?
+    /// 코스를 공유하면 서버가 일정에서 뽑아요 — 그땐 nil
+    let regionCodes: [String]?
+}
+
 nonisolated struct PostUpdateBody: Encodable, Sendable {
     let content: String
 }
@@ -213,6 +222,12 @@ nonisolated extension APIRequest where Payload == PostDetail, Meta == EmptyMeta 
     /// 상세 (COMM-03). 공유 원본만 지워졌으면 200 + deletedShare. 404 POST_NOT_FOUND
     static func post(id: Int64) -> Self {
         .get("/posts/\(id)")
+    }
+
+    /// 올리기 (COMM-04). 400 INVALID_SHARE_TARGET · REGION_REQUIRED, 403 NOT_RESOURCE_OWNER(남의 것),
+    /// 404 TRIP_NOT_FOUND · ARCHIVE_NOT_FOUND · REGION_NOT_FOUND
+    static func createPost(_ body: PostCreateBody) -> Self {
+        .post("/posts", body: body)
     }
 
     /// 본문만 고쳐요. 공유 대상 · 지역은 못 바꿔요 (ADR-045). 403 NOT_RESOURCE_OWNER

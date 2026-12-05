@@ -114,6 +114,17 @@ final class CommunityFeedModel {
         posts[index] = post
     }
 
+    /// 방금 올린 글을 맨 위에 (보고 있는 지역과 상관없는 글이면 붙이지 않아요)
+    func prepend(_ post: PostSummary) {
+        guard !posts.contains(where: { $0.id == post.id }) else { return }
+        if let region {
+            // 시/도를 보고 있으면 그 아래 시군구 글도 나와요 (시군구 코드는 시/도 코드로 시작)
+            guard post.regions.contains(where: { $0.code == region.code || $0.code.hasPrefix(region.code) }) else { return }
+        }
+        posts.insert(post, at: 0)
+        if phase != .loaded { phase = .loaded }
+    }
+
     /// 지운 글은 목록에서 빼요
     func remove(postId: Int64) {
         posts.removeAll { $0.id == postId }

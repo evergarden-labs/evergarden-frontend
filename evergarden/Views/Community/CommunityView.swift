@@ -7,7 +7,7 @@
 //  아래: 게시물 카드 (글쓴이 · 지역 · 시간 → 대표 사진 → 한마디 → 좋아요 · 댓글 수)
 //
 //  디자인의 '코스 · 아카이브' 배지는 피드 응답(PostSummary)에 공유 종류가 없어 빼 두었어요.
-//  카드를 누르면 게시물 상세로 가요. 글쓰기는 다음 단계에서 붙여요.
+//  카드를 누르면 게시물 상세로, 오른쪽 위 연필로 게시물 쓰기 (올리면 맨 위에 붙고 그 글을 열어요).
 //
 import SwiftUI
 
@@ -15,10 +15,13 @@ struct CommunityView: View {
     @State private var model = CommunityFeedModel()
     @State private var toast: EGToast?
     @State private var showRegionPicker = false
+    @State private var showCompose = false
+    /// 상세로 가는 길. 글을 올리면 그 글을 바로 열어요
+    @State private var path: [PostSummary] = []
     private var catalog: RegionCatalog { .shared }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 header
                 content
@@ -45,6 +48,14 @@ struct CommunityView: View {
             model.transientMessage = nil
         }
         .egToast($toast)
+        .fullScreenCover(isPresented: $showCompose) {
+            PostComposeView { posted in
+                let summary = posted.summary
+                model.prepend(summary)
+                toast = EGToast("게시물을 올렸어요")
+                path.append(summary)
+            }
+        }
         .egSheet(isPresented: $showRegionPicker, title: "지역 고르기") {
             FeedRegionPicker { region in
                 showRegionPicker = false
@@ -69,6 +80,20 @@ struct CommunityView: View {
                     .foregroundStyle(Color.EG.textBody)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button {
+                    showCompose = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.EG.textTitle)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Color.EG.buttonPrimary))
+                        .overlay(Circle().strokeBorder(Color.EG.outline, lineWidth: 2))
+                        .background(Circle().fill(Color.EG.outline).offset(y: 3))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("게시물 쓰기")
             }
 
             SortTabs(selection: model.sort) { sort in
