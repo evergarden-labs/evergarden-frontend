@@ -6,7 +6,8 @@
 //  - 화단 배경 위 정해진 16자리에, 해금한 순서대로 1번 자리부터 식물을 심어요(ADR-066)
 //  - 위: '○○의 정원' · 식물 수 · 알림 종
 //  - 식물을 누르면 위에 정보 카드(이름 · 지역 전용 · 성장 단계 · 해금일 · 자리 번호), 다시 누르면 닫혀요
-//  - 아직 식물이 없으면 '아직 정원이 비어 있어요' 카드
+//  - 아직 식물이 없으면 '아직 정원이 비어 있어요' 카드 → '첫 지역 인증하기'
+//  - '여행 지도' 칩 · '지역 인증하고 키우기' 버튼 → 여행 지도(지역 인증). 돌아오면 정원을 다시 받아요
 //
 //  자리 좌표는 디자인 캔버스(390×844) 기준이고, 배경을 화면에 채운 비율대로 옮겨요
 //
@@ -17,14 +18,16 @@ struct GardenView: View {
     @Environment(AppSession.self) private var appSession
     @Environment(UnreadNotifications.self) private var unread
     @Environment(\.selectTab) private var selectTab
+    @State private var showMap = false
 
     var body: some View {
         NavigationStack {
             ZStack(alignment: .top) {
                 GardenBed(objects: model.objects, selectedId: model.selectedId) { model.toggle($0) }
 
-                VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     header
+                    if model.phase == .loaded { mapChip }
                     if let selected = model.selected {
                         infoCard(selected)
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -37,6 +40,11 @@ struct GardenView: View {
                 content
             }
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showMap) { TravelMapView() }
+            .onChange(of: showMap) { _, shown in
+                // 인증으로 식물이 생기거나 자랐을 수 있어요
+                if !shown { Task { await model.load() } }
+            }
         }
         .task { await model.load() }
     }
@@ -59,11 +67,17 @@ struct GardenView: View {
                     .frame(maxHeight: .infinity)
             }
         case .loaded:
-            if model.isEmpty {
-                emptyCard
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, Self.bottomInset)
+            Group {
+                if model.isEmpty {
+                    emptyCard
+                } else {
+                    growButton
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.horizontal, 16)
+                }
             }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, Self.bottomInset)
         }
     }
 
@@ -160,6 +174,37 @@ struct GardenView: View {
         .accessibilityElement(children: .combine)
     }
 
+    // MARK: - 여행 지도로
+
+    /// 디자인의 '도감' 칩은 도감 화면을 만들 때 옆에 붙여요
+    private var mapChip: some View {
+        Button { showMap = true } label: {
+            Label("여행 지도", systemImage: "map")
+                .font(.egBody(14, .bold))
+                .foregroundStyle(Color.EG.textBody)
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+                .background(Capsule().fill(Color.EG.surface))
+                .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
+                .background(Capsule().fill(Color.EG.outline).offset(y: 3))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var growButton: some View {
+        Button { showMap = true } label: {
+            Label("지역 인증하고 키우기", systemImage: "scope")
+                .font(.egDisplay(18))
+                .foregroundStyle(Color.EG.textTitle)
+                .padding(.horizontal, 20)
+                .frame(height: 52)
+                .background(Capsule().fill(Color.EG.buttonPrimary))
+                .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
+                .background(Capsule().fill(Color.EG.outline).offset(y: 4))
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 빈 정원
 
     private var emptyCard: some View {
@@ -173,9 +218,21 @@ struct GardenView: View {
                 .foregroundStyle(Color(hex: "#5E4636"))
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
+            Button { showMap = true } label: {
+                Text("첫 지역 인증하기")
+                    .font(.egDisplay(19))
+                    .foregroundStyle(Color.EG.textTitle)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+                    .background(Capsule().fill(Color.EG.buttonPrimary))
+                    .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
+                    .background(Capsule().fill(Color.EG.outline).offset(y: 4))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
             Button("먼저 여행 계획 세우기") { selectTab(.planner) }
                 .font(.egBody(14, .bold))
-                .foregroundStyle(Color.EG.textBody)
+                .foregroundStyle(Color(hex: "#2F6E55"))
                 .padding(10)
                 .frame(maxWidth: .infinity)
                 .buttonStyle(.plain)
