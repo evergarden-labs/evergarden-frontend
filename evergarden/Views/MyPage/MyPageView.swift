@@ -5,9 +5,7 @@
 //  마이페이지 (MY-01) — 디자인 캔버스 '마이페이지'
 //  위: 정원 그림 + 종 버튼(알림 · 안 읽은 개수) → 프로필(사진 · 닉네임 · 로그인 방식 · 프로필 수정)
 //  가운데: 기록 현황 카드 4개 (기록 · 정원 · 커뮤니티 · 타임캡슐). 타임캡슐 카드는 CAPSULE 탭으로
-//  아래: 메뉴 (알림 설정 · 로그아웃 · 회원 탈퇴)
-//
-//  ⚠️ 시안의 '내 게시물' · '좋아요한 게시물'은 커뮤니티 단계에서, '회원 탈퇴'는 마이페이지 3단계에서 넣어요
+//  아래: 메뉴 (내 게시물 · 좋아요한 게시물 · 알림 설정 · 로그아웃 · 회원 탈퇴)
 //
 import SwiftUI
 
@@ -155,6 +153,25 @@ struct MyPageView: View {
 
     private func menu(_ profile: MyProfile) -> some View {
         VStack(spacing: 0) {
+            // 내 게시물 (COMM-09) · 좋아요한 게시물 (COMM-08)
+            NavigationLink {
+                MyPostsView()
+            } label: {
+                MenuRow(title: "내 게시물")
+            }
+            .buttonStyle(.plain)
+
+            Divider().overlay(Color(hex: "#EADCCB"))
+
+            NavigationLink {
+                LikedPostsView()
+            } label: {
+                MenuRow(title: "좋아요한 게시물")
+            }
+            .buttonStyle(.plain)
+
+            Divider().overlay(Color(hex: "#EADCCB"))
+
             NavigationLink {
                 NotificationSettingsView()
             } label: {

@@ -437,3 +437,17 @@ nonisolated extension APIRequest where Payload == [PostSummary], Meta == PageMet
         .get("/users/\(id)/posts", query: .page(page, size: size))
     }
 }
+
+// MARK: - 마이페이지 · 내 게시물 · 좋아요한 게시물 (COMM-09 · COMM-08)
+
+nonisolated extension APIRequest where Payload == [PostSummary], Meta == PageMeta {
+    /// 내가 올린 게시물, 최신순 (지운 글은 빠져요)
+    static func myPosts(page: Int, size: Int = PageSize.default) -> Self {
+        .get("/users/me/posts", query: .page(page, size: size))
+    }
+
+    /// 내가 좋아요한 게시물, 최근에 누른 순 (지워진 글은 빠져요)
+    static func myLikedPosts(page: Int, size: Int = PageSize.default) -> Self {
+        .get("/users/me/likes", query: .page(page, size: size))
+    }
+}
