@@ -89,6 +89,21 @@
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/archive-book.png" width="180" alt="책"></td>
+    <td align="center"><img src="docs/screenshots/archive-polaroid.png" width="180" alt="폴라로이드"></td>
+    <td align="center"><img src="docs/screenshots/archive-album.png" width="180" alt="앨범"></td>
+    <td align="center"><img src="docs/screenshots/archive-scrapbook.png" width="180" alt="스크랩북"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>책</b><br><sub>날짜별 일기장처럼 한 쪽씩</sub></td>
+    <td align="center"><b>폴라로이드</b><br><sub>집게로 걸어 둔 사진 벽</sub></td>
+    <td align="center"><b>앨범</b><br><sub>일차별 포켓 앨범</sub></td>
+    <td align="center"><b>스크랩북</b><br><sub>마스킹테이프로 붙인 콜라주</sub></td>
+  </tr>
+</table>
+
 ### 🫙 타임캡슐 · CAPSULE
 
 <table>
