@@ -7,13 +7,14 @@
 //  무엇을 공유할까요?(코스 · 아카이브 · 둘 다) → 고른 코스 · 아카이브 카드(바꾸기) →
 //  (코스 없이 올리면) 여행 지역 → 한마디 → 가져가면 어떻게 되는지 안내
 //  올리면 닫히고 피드 맨 위에 붙은 뒤 그 게시물 상세로 가요
+//  일정 상세의 공유 버튼으로 열면 그 코스를 골라 둔 채로 열려요
 //
 import SwiftUI
 
 struct PostComposeView: View {
     let onPosted: (PostDetail) -> Void
 
-    @State private var model = PostComposeModel()
+    @State private var model: PostComposeModel
     @State private var toast: EGToast?
     @State private var askDiscard = false
     @State private var showCoursePicker = false
@@ -21,6 +22,12 @@ struct PostComposeView: View {
     @FocusState private var contentFocused: Bool
     @Environment(\.dismiss) private var dismiss
     private var catalog: RegionCatalog { .shared }
+
+    /// - course: 미리 골라 둘 코스 (일정 상세의 '코스 공유')
+    init(course: TripSummary? = nil, onPosted: @escaping (PostDetail) -> Void) {
+        _model = State(initialValue: PostComposeModel(course: course))
+        self.onPosted = onPosted
+    }
 
     var body: some View {
         VStack(spacing: 0) {

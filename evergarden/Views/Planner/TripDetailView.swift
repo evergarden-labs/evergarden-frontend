@@ -6,6 +6,7 @@
 //  - 위: 코스 지도 (PLAN-10) — 그날 동선 · 구간 직선거리 · 이동 반경 · 총 이동 요약 · 축척
 //  - 아래 시트: 제목 · 일자 탭 · 장소 목록(구간 직선거리, 누르면 장소 상세) · 장소 검색 · 주변 추천 · AI 순서 정리
 //  - 연필 버튼: 일정 수정 시트 (이름 · 기간 · 여행지 · 삭제)
+//  - 공유 버튼: 이 코스를 골라 둔 게시물 쓰기(COMM-04) → 올리면 그 게시물 상세로
 //
 import MapKit
 import SwiftUI
@@ -27,6 +28,9 @@ struct TripDetailView: View {
     @Namespace private var mapScope
     @State private var showNearby = false
     @State private var showArrange = false
+    @State private var showShare = false
+    /// 방금 커뮤니티에 올린 게시물 — 상세로 가요
+    @State private var postedPost: PostSummary?
     @Environment(\.dismiss) private var dismiss
 
     init(model: TripDetailModel, onChanged: @escaping () -> Void = {}, onDeleted: @escaping (Int64) -> Void = { _ in }) {
@@ -125,6 +129,21 @@ struct TripDetailView: View {
         .navigationDestination(item: $openedStop) { place in
             PlaceDetailView(placeId: place.placeId, summary: place)
         }
+        .fullScreenCover(isPresented: $showShare) {
+            if let trip = model.trip {
+                PostComposeView(course: TripSummary(trip)) { posted in
+                    toast = EGToast("커뮤니티에 코스를 올렸어요")
+                    postedPost = posted.summary
+                }
+            }
+        }
+        .navigationDestination(item: $postedPost) { post in
+            PostDetailView(post: post,
+                           onUpdate: { _ in },
+                           onDelete: { _, byMe in
+                               if byMe { toast = EGToast("게시물을 삭제했어요") }
+                           })
+        }
         .task { if model.trip == nil { await model.load() } }
         // 부제의 "제주 제주시"처럼 시/도를 붙이려면 지역 목록이 필요
         .task { await RegionCatalog.shared.loadIfNeeded() }
@@ -171,10 +190,7 @@ struct TripDetailView: View {
             Spacer()
 
             if model.trip != nil {
-                Button {
-                    // TODO: 커뮤니티 단계 — 코스 공유(게시물 작성)
-                    toast = EGToast("커뮤니티 공유는 곧 추가돼요.")
-                } label: {
+                Button { showShare = true } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
                 }
                 .buttonStyle(.egIcon)

@@ -52,9 +52,18 @@ final class PostComposeModel {
     private static let maxPages = 5
 
     @ObservationIgnored private let client: APIClient
+    /// 열 때 미리 골라 둔 코스 — 그대로면 '버릴까요?'를 묻지 않아요
+    @ObservationIgnored private let presetCourse: TripSummary?
 
-    init(client: APIClient = .shared) {
+    /// - course: 일정 상세에서 '코스 공유'로 열 때 미리 골라 둘 코스.
+    ///   연결된 아카이브가 있으면 '둘 다'로 열고, 아카이브 목록을 받은 뒤 내가 만든 것이면 같이 골라요
+    init(course: TripSummary? = nil, client: APIClient = .shared) {
         self.client = client
+        presetCourse = course
+        if let course {
+            self.course = course
+            kind = course.linkedArchiveId == nil ? .course : .both
+        }
     }
 
     // MARK: - 상태
@@ -77,7 +86,10 @@ final class PostComposeModel {
 
     /// 닫을 때 버릴지 물어볼 만큼 뭔가 했는지
     var hasChanges: Bool {
-        course != nil || archive != nil || !regions.isEmpty || !trimmedContent.isEmpty
+        let courseChanged = course?.tripId != presetCourse?.tripId
+        // 미리 고른 코스의 연결 아카이브를 자동으로 고른 것도 손대지 않은 걸로 봐요
+        let archiveChanged = archive != nil && archive?.archiveId != presetCourse?.linkedArchiveId
+        return courseChanged || archiveChanged || !regions.isEmpty || !trimmedContent.isEmpty
     }
 
     // MARK: - 고르기
@@ -135,6 +147,14 @@ final class PostComposeModel {
             // 함께 만드는 남의 아카이브는 공유할 수 없어요
             archives = all.filter { $0.myRole == .owner }
             archivesPhase = .loaded
+            // 미리 골라 둔 코스의 연결 아카이브 — 내 것이 아니면(공동 편집 참여) 코스만 공유
+            if kind == .both, archive == nil, let course, let linked = course.linkedArchiveId {
+                if let match = archives.first(where: { $0.archiveId == linked }) {
+                    archive = match
+                } else {
+                    kind = .course
+                }
+            }
         } catch let error as APIError {
             if error.kind != .cancelled { archivesPhase = .failed } else { archivesPhase = .idle }
         } catch {
