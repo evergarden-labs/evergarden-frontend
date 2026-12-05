@@ -291,13 +291,14 @@ struct PlaceSearchView: View {
 
 // MARK: - 결과 한 줄
 
-private struct PlaceResultRow: View {
+/// 장소 한 줄 — 장소 검색 · 지역 상세에서 같이 써요. `toggle`이 없으면 '+ 추가' 버튼을 숨겨요
+struct PlaceResultRow: View {
     let place: PlaceSummary
     let regionName: String
-    let picked: Bool
-    let busy: Bool
+    var picked = false
+    var busy = false
     let open: () -> Void
-    let toggle: () -> Void
+    var toggle: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -324,19 +325,21 @@ private struct PlaceResultRow: View {
             .buttonStyle(.plain)
             .accessibilityHint("장소 정보 보기")
 
-            Button(action: toggle) {
-                Group {
-                    if busy {
-                        ProgressView().tint(Color.EG.textTitle)
-                    } else {
-                        Text(picked ? "✓ 담음" : "+ 추가")
+            if let toggle {
+                Button(action: toggle) {
+                    Group {
+                        if busy {
+                            ProgressView().tint(Color.EG.textTitle)
+                        } else {
+                            Text(picked ? "✓ 담음" : "+ 추가")
+                        }
                     }
+                    .frame(minWidth: 52)
                 }
-                .frame(minWidth: 52)
+                .buttonStyle(.eg(picked ? .secondary : .primary, size: .small))
+                .disabled(busy)
+                .accessibilityLabel(picked ? "\(place.title) 빼기" : "\(place.title) 일정에 추가")
             }
-            .buttonStyle(.eg(picked ? .secondary : .primary, size: .small))
-            .disabled(busy)
-            .accessibilityLabel(picked ? "\(place.title) 빼기" : "\(place.title) 일정에 추가")
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))

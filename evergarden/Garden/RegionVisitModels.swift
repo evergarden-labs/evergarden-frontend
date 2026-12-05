@@ -52,6 +52,22 @@ nonisolated struct RegionVisitResult: Decodable, Sendable {
     let reward: VisitReward?
 }
 
+/// 지역 상세 (MAP-03) — 지도에서 지역을 골랐을 때
+nonisolated struct RegionDetail: Decodable, Sendable {
+    let code: String
+    let name: String
+    let level: RegionSummary.Level
+    let centerLat: Double?
+    let centerLng: Double?
+    let visited: Bool
+    let visitCount: Int
+    /// 이 지역에서 얻을 수 있는 식물. 지역당 하나라 0개 또는 1개예요 (ADR-065)
+    let availableGardenObjects: [GardenObject]
+
+    var summary: RegionSummary { RegionSummary(code: code, name: name, level: level) }
+    var plant: GardenObject? { availableGardenObjects.first }
+}
+
 nonisolated struct RegionVisitBody: Encodable, Sendable {
     let lat: Double
     let lng: Double
@@ -73,6 +89,11 @@ nonisolated extension APIRequest where Payload == RegionVisitResult, Meta == Emp
     static func verifyRegionVisit(_ body: RegionVisitBody) -> Self {
         .post("/region-visits", body: body)
     }
+}
+
+nonisolated extension APIRequest where Payload == RegionDetail, Meta == EmptyMeta {
+    /// 지역 상세 (MAP-03). 관광지 목록은 `regionPlaces`로 따로 받아요
+    static func region(code: String) -> Self { .get("/regions/\(code)") }
 }
 
 nonisolated extension APIRequest where Payload == [PlaceSummary], Meta == PageMeta {

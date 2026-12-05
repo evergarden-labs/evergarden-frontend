@@ -6,6 +6,7 @@
 //  - 위: 뒤로 · '여행 지도' · 방문 n / 16 시·도
 //  - 16개 시/도 칸: 다녀온 곳은 초록 + 새싹, 안 간 곳은 점선. 고른 칸은 빨간 테두리
 //  - 아래 판: 고른 지역 이름 · 인증 횟수 · 마지막 인증일 · 관광지 몇 곳(누르면 장소 상세)
+//    '자세히 보기' → 지역 상세(RegionDetailView: 이 지역 식물 · 분류별 장소 전체)
 //  - '여기서 방문 인증' → 결과 카드(해금 · 성장 · 쿨다운 · 실패) → '정원 보러 가기' / '다시 시도' / '설정 열기'
 //    식물이 생기거나 자랐거나 쉬는 중이면 보상 화면(GardenRewardView)을 먼저 크게 띄워요
 //
@@ -17,6 +18,8 @@ struct TravelMapView: View {
 
     @State private var model = TravelMapModel()
     @State private var openedPlace: PlaceSummary?
+    /// '자세히 보기' → 지역 상세
+    @State private var openedRegion: RegionSummary?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
@@ -54,7 +57,11 @@ struct TravelMapView: View {
         .egHidesTabBar()
         .task { await model.load() }
         .navigationDestination(item: $openedPlace) { place in
-            PlaceDetailView(placeId: place.placeId, summary: place)
+            PlaceDetailView(placeId: place.placeId, summary: place, allowsAddToTrip: true)
+        }
+        .navigationDestination(item: $openedRegion) { region in
+            RegionDetailView(region: region,
+                             lastVisitedAt: model.statuses.first { $0.region.code == region.code }?.lastVisitedAt)
         }
         .fullScreenCover(isPresented: rewardShown, onDismiss: {
             switch afterReward {
@@ -232,9 +239,26 @@ struct TravelMapView: View {
                     .font(.egBody(13))
                     .foregroundStyle(Color(hex: "#6B5240"))
             }
-            Text("이 지역 둘러보기")
-                .font(.egBody(13, .bold))
-                .foregroundStyle(Color.EG.textBody)
+            HStack {
+                Text("이 지역 둘러보기")
+                    .font(.egBody(13, .bold))
+                    .foregroundStyle(Color.EG.textBody)
+                Spacer(minLength: 8)
+                Button { openedRegion = status.region } label: {
+                    HStack(spacing: 2) {
+                        Text("자세히 보기")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .heavy))
+                    }
+                    .font(.egBody(13, .bold))
+                    .foregroundStyle(Color.EG.greenText)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isVerifying)
+                .accessibilityLabel("\(RegionCatalog.shortName(status.region.name)) 자세히 보기")
+            }
             if let places, !places.isEmpty {
                 EGFlowRow(spacing: 6) {
                     ForEach(places) { place in

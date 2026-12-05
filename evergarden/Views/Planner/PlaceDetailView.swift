@@ -5,7 +5,8 @@
 //  장소 상세 · PLAN-07 — 디자인 캔버스 '3 플래너 › PlaceDetail'
 //  - 위: 사진(여러 장이면 넘겨 보기 · "1 / 5")
 //  - 분류 · 이름 · 주소 · 이용시간/휴무일/문의(관광공사 원문 그대로 — ADR-049, 없으면 숨김) · 소개
-//  - 아래: 담을 날 + '일정에 추가' (장소 검색에서 들어왔을 때만)
+//  - 아래: 담을 날 + '일정에 추가' (장소 검색에서 들어왔을 때)
+//          '일정에 담기' → 여행 · 날짜 고르는 시트 (지도 · 지역 상세에서 들어왔을 때 — MAP-03)
 //  처음 여는 장소는 서버가 관광공사에서 상세를 받아 오느라 조금 걸릴 수 있음 (ADR-061)
 //
 import SwiftUI
@@ -16,12 +17,17 @@ struct PlaceDetailView: View {
     var summary: PlaceSummary?
     /// 있으면 아래에 '일정에 추가'
     var picker: PlaceSearchModel?
+    /// 장소 검색 밖(지도 · 지역 상세)에서 왔을 때 아래에 '일정에 담기' → 여행 · 날짜 고르는 시트
+    var allowsAddToTrip = false
 
     @State private var detail: PlaceDetail?
     @State private var error: APIError?
     @State private var page = 0
     @State private var toast: EGToast?
+    @State private var addingPlace: PlaceSummary?
     @Environment(\.dismiss) private var dismiss
+
+    private var hasBottomBar: Bool { picker != nil || allowsAddToTrip }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,6 +51,8 @@ struct PlaceDetailView: View {
 
             if let picker, let place = detail?.summary ?? summary {
                 addBar(picker, place)
+            } else if allowsAddToTrip, let place = detail?.summary ?? summary {
+                tripBar(place)
             }
         }
         .background(Color.EG.background)
@@ -59,7 +67,10 @@ struct PlaceDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .egHidesTabBar()
-        .egToast($toast, bottomInset: picker == nil ? 24 : 100)
+        .egToast($toast, bottomInset: hasBottomBar ? 100 : 24)
+        .sheet(item: $addingPlace) { place in
+            AddToTripSheet(place: place) { text in toast = EGToast(text) }
+        }
         .task { await load() }
     }
 
@@ -251,6 +262,19 @@ struct PlaceDetailView: View {
             toast = EGToast(message)
             picker.message = nil
         }
+    }
+
+    /// 지도 · 지역 상세에서 왔을 때 — 여행과 날짜는 시트에서 골라요
+    private func tripBar(_ place: PlaceSummary) -> some View {
+        Button { addingPlace = place } label: {
+            Label("일정에 담기", systemImage: "calendar.badge.plus")
+        }
+        .buttonStyle(.eg(.primary, size: .large, fullWidth: true))
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+        .background(Color.EG.background.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.EG.lineSoft).frame(height: 2) }
     }
 
     // MARK: - 불러오기
