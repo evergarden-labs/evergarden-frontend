@@ -97,12 +97,14 @@
     <td align="center"><img src="docs/screenshots/archive-scrapbook.png" width="180" alt="스크랩북"></td>
   </tr>
   <tr>
-    <td align="center"><b>책</b><br><sub>날짜별 일기장처럼 한 쪽씩</sub></td>
-    <td align="center"><b>폴라로이드</b><br><sub>집게로 걸어 둔 사진 벽</sub></td>
-    <td align="center"><b>앨범</b><br><sub>일차별 포켓 앨범</sub></td>
-    <td align="center"><b>스크랩북</b><br><sub>마스킹테이프로 붙인 콜라주</sub></td>
+    <td align="center" valign="top"><b>📖 책</b><br><sub>하루가 한 쪽이 되는 여행 일기.<br>사진 아래에 그날의 이야기를<br>손글씨로 적어요.</sub></td>
+    <td align="center" valign="top"><b>📸 폴라로이드</b><br><sub>마음에 든 순간을 한 장씩<br>집게로 걸어 두는 사진 벽.<br>한 줄 메모가 함께 걸려요.</sub></td>
+    <td align="center" valign="top"><b>🍊 앨범</b><br><sub>여행 일차별로 차곡차곡<br>끼워 넣는 포켓 앨범.<br>친구와 함께 채울 수 있어요.</sub></td>
+    <td align="center" valign="top"><b>✂️ 스크랩북</b><br><sub>마스킹테이프로 붙이고<br>스티커로 꾸미는 콜라주.<br>제일 자유로운 모양이에요.</sub></td>
   </tr>
 </table>
+
+<sub>예시: 부산 바다 산책 · 서울 벚꽃 산책 · 제주 겨울 귤밭 · 2025 가을 경주</sub>
 
 ### 🫙 타임캡슐 · CAPSULE
 
@@ -239,3 +241,21 @@ evergarden/
 <sub>장소 정보: 한국관광공사 · 글꼴: Jua, Gaegu, Noto Sans KR (SIL OFL)</sub>
 
 </div>
+
+<details>
+<summary><sub>아카이브 예시 화면에 쓴 사진 출처 (Wikimedia Commons)</sub></summary>
+
+<sub>
+
+- 해운대 해수욕장 — Mobius6, [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Haeundae_Beach_20200522_005.jpg)
+- 경복궁 벚꽃 · 경복궁 벚나무 — WorldContributor, [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Cherry_flowers_during_the_cherry_blossom_at_the_Gyeongbokgung_Palace,_South_Korea.jpg) · [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Cherry_trees_at_the_Gyeongbokgung_Palace_with_traditional_dressed_women_in_the_background,_Seoul,_South_Korea.jpg)
+- 북촌 한옥마을 (2장) — Basile Morin, [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Bukchon-ro_11-gil_street_with_hanok_houses_and_blue_sky_in_Bukchon_Hanok_Village_Seoul.jpg) · [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Traditional_hanok_houses_at_golden_hour_in_Bukchon_Hanok_Village_in_Seoul.jpg)
+- 성산일출봉 · 첨성대 · 월정교 — Bernard Gagnon, [CC0](https://commons.wikimedia.org/wiki/File:Seongsan_Ilchulbong_01.jpg) · [CC0](https://commons.wikimedia.org/wiki/File:Cheomseongdae_Observatory_01.jpg) · [CC0](https://commons.wikimedia.org/wiki/File:Woljeonggyo_Bridge_01.jpg)
+- 고기국수 — 신동혁, [CC0](https://commons.wikimedia.org/wiki/File:Gogi-guksu.jpg)
+- 제주 귤밭 — Jeju Olle Foundation, [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Jejuolle-route-07(4).jpg)
+- 협재 해수욕장 — Lcarrion88, [CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Hyeopjae_Beach_Scenery.jpg)
+- 보문호 — Grete Howard, [CC BY 3.0](https://commons.wikimedia.org/wiki/File:Korea-Gyeongju-Bomun_Lake_in_autumn-01.jpg)
+- 불국사 연못 — Beth Del Vecchio, [CC BY 2.0](https://commons.wikimedia.org/wiki/File:Bulguksa_Lake_scenery.jpg)
+
+</sub>
+</details>
