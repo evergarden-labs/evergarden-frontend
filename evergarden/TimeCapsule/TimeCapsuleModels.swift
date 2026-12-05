@@ -96,7 +96,28 @@ nonisolated struct CapsuleUnlockCheckRequest: Encodable, Sendable {
     let lng: Double
 }
 
+/// 만들기 요청 — 열리는 조건은 날짜와 위치 중 하나만 (TC-01)
+nonisolated struct TimeCapsuleCreateRequest: Encodable, Sendable {
+    let title: String
+    let content: String
+    let unlockType: CapsuleUnlockType
+    /// 날짜 조건일 때 — 오늘보다 뒤
+    var unlockDate: DateOnly? = nil
+    var unlockLat: Double? = nil
+    var unlockLng: Double? = nil
+    /// 위치 조건일 때 — 50 이상
+    var unlockRadiusMeters: Int? = nil
+    var placeName: String? = nil
+    /// 올리기를 마친(READY) 사진
+    var mediaIds: [Int64] = []
+}
+
 nonisolated extension APIRequest where Payload == TimeCapsuleDetail, Meta == EmptyMeta {
+    /// 봉인하고 묻기 — 만든 직후는 SEALED (TC-01)
+    static func createTimeCapsule(_ body: TimeCapsuleCreateRequest) -> Self {
+        .post("/time-capsules", body: body)
+    }
+
     /// 조건 확인 · 열어본 캡슐 다시 보기 (TC-03 · TC-06)
     static func timeCapsule(id: Int64) -> Self {
         .get("/time-capsules/\(id)")

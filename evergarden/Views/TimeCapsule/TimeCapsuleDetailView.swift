@@ -8,7 +8,7 @@
 //    카드: 제목 · 묻은 날 · 열리는 조건(날짜 D-day / 장소 반경) · 기다린 막대 · '열면 볼 수 있어요'
 //    · 열 수 있음 → '캡슐 열기' → 여는 연출 → 편지 · 사진
 //    · 위치 캡슐 → '위치 확인하기' → 멀면 '○○에서 1.2km 떨어져 있어요'
-//  - 열어봄: 편지(줄 공책) · 사진 · '열어본 기록 보기'
+//  - 열어봄: 편지(줄 공책) · 사진 · '답장 캡슐 묻기' · '열어본 기록 보기'
 //  봉인 중에는 서버가 글 · 사진을 주지 않아서 '글 1편 · 사진 n장'은 보여 줄 수 없어요
 //
 import SwiftUI
@@ -18,6 +18,8 @@ struct TimeCapsuleDetailView: View {
     let onChange: () -> Void
     /// '열어본 기록 보기'
     let showOpenedList: () -> Void
+    /// '답장 캡슐 묻기' — 이 캡슐 제목을 넘겨요
+    let writeReply: (String) -> Void
 
     @State private var model: TimeCapsuleDetailModel
     @State private var askDelete = false
@@ -26,10 +28,12 @@ struct TimeCapsuleDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
-    init(capsuleId: Int64, onChange: @escaping () -> Void = {}, showOpenedList: @escaping () -> Void = {}) {
+    init(capsuleId: Int64, onChange: @escaping () -> Void = {}, showOpenedList: @escaping () -> Void = {},
+         writeReply: @escaping (String) -> Void = { _ in }) {
         _model = State(initialValue: TimeCapsuleDetailModel(capsuleId: capsuleId))
         self.onChange = onChange
         self.showOpenedList = showOpenedList
+        self.writeReply = writeReply
     }
 
     private static let sky = Color(hex: "#2E4F74")
@@ -418,21 +422,13 @@ struct TimeCapsuleDetailView: View {
                     CapsulePhotoGrid(media: detail.media) { viewerStart = $0.mediaId }
                 }
 
-                Button {
-                    showOpenedList()
-                    dismiss()
-                } label: {
-                    Text("열어본 기록 보기")
-                        .font(.egDisplay(16))
-                        .foregroundStyle(Color(hex: "#3B2A1E"))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(Capsule().fill(Color(hex: "#F4A9A3")))
-                        .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
-                        .background(Capsule().fill(Color.EG.outline).offset(y: 4))
-                        .contentShape(Capsule())
+                HStack(spacing: 10) {
+                    openedButton("답장 캡슐 묻기", fill: "#FFFAF2") { writeReply(detail.title) }
+                    openedButton("열어본 기록 보기", fill: "#F4A9A3") {
+                        showOpenedList()
+                        dismiss()
+                    }
                 }
-                .buttonStyle(.plain)
                 .padding(.top, 4)
             }
             .padding(.horizontal, 16)
@@ -442,6 +438,21 @@ struct TimeCapsuleDetailView: View {
             NightSky()
                 .ignoresSafeArea()
         }
+    }
+
+    private func openedButton(_ title: String, fill: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.egDisplay(16))
+                .foregroundStyle(Color(hex: "#3B2A1E"))
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(Capsule().fill(Color(hex: fill)))
+                .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
+                .background(Capsule().fill(Color.EG.outline).offset(y: 4))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     /// "2025.11.29에 묻고 · 2026.11.29에 열었어요 · 1년 만"

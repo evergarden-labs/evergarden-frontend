@@ -7,12 +7,15 @@
 //  - 열 수 있는 캡슐이 있으면 '지금 열 수 있는 캡슐이 n개 있어요' 띠
 //  - '봉인된 캡슐 / 열어본 기록' 탭
 //  - 카드: 유리병 · 제목 · 열리는 조건(날짜 · D-day / 장소) · 상태(열 수 있음 · 봉인 중 · 열어봄) → 누르면 상세
+//  - 오른쪽 아래 '+ 캡슐 묻기' → 만들기
 //
 import SwiftUI
 
 /// 타임캡슐 탭 안에서 갈 수 있는 화면
 enum TimeCapsuleRoute: Hashable {
     case detail(Int64)
+    /// 만들기 — 열어본 캡슐에서 답장으로 왔으면 그 캡슐 제목
+    case create(replyTo: String?)
 }
 
 struct TimeCapsuleListView: View {
@@ -43,7 +46,7 @@ struct TimeCapsuleListView: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, 190)
                     .background(alignment: .top) {
                         // 화면 맨 위부터 skyHeight까지. 당겨 내릴 때 빈틈이 안 보이게 위로 넉넉히 더 그려요
                         sky
@@ -53,6 +56,7 @@ struct TimeCapsuleListView: View {
                 }
                 .refreshable { await model.load() }
             }
+            .overlay(alignment: .bottomTrailing) { createButton }
             .egPixelBackground(.capsule)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: TimeCapsuleRoute.self) { route in
@@ -60,11 +64,40 @@ struct TimeCapsuleListView: View {
                 case .detail(let id):
                     TimeCapsuleDetailView(capsuleId: id,
                                           onChange: { Task { await model.load() } },
-                                          showOpenedList: { model.tab = .opened })
+                                          showOpenedList: { model.tab = .opened },
+                                          writeReply: { title in path.append(.create(replyTo: title)) })
+                    // 답장을 묻고 [상세 A, 만들기] → [상세 B]로 바뀌면 같은 자리라 화면이 A를 그대로 들고 있어요
+                    .id(id)
+                case .create(let replyTo):
+                    TimeCapsuleCreateView(replyTo: replyTo) { created in
+                        // 만든 캡슐로 — 뒤로 가면 목록 (봉인된 캡슐 탭)
+                        model.tab = .sealed
+                        path = [.detail(created.capsuleId)]
+                        Task { await model.load() }
+                    }
                 }
             }
         }
         .task { await model.load() }
+    }
+
+    /// '+ 캡슐 묻기' — 탭 바 위 오른쪽에 떠 있어요
+    private var createButton: some View {
+        Button { path.append(.create(replyTo: nil)) } label: {
+            Text("+ 캡슐 묻기")
+                .font(.egDisplay(18))
+                .foregroundStyle(Color(hex: "#3B2A1E"))
+                .padding(.horizontal, 20)
+                .frame(height: 52)
+                .background(Capsule().fill(Color(hex: "#F4A9A3")))
+                .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 2))
+                .background(Capsule().fill(Color.EG.outline).offset(y: 4))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 20)
+        .padding(.bottom, 116)
+        .accessibilityLabel("캡슐 묻기")
     }
 
     // MARK: - 밤하늘 · 머리
