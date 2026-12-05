@@ -182,7 +182,7 @@ struct GardenObjectDetailView: View {
                 row("\(regionName) 인증 기록", visitCount.map { "\($0)회" } ?? "—")
             }
             divider
-            row("마지막 성장", object.lastGrownAt.map(GardenView.dayText) ?? "아직 없어요")
+            row("마지막 성장", object.lastGrownAt.map { GardenView.dayText($0) } ?? "아직 없어요")
             divider
             nextGrowth
         }
