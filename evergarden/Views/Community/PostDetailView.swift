@@ -8,7 +8,10 @@
 //  원본이 지워진 공유는 점선 '삭제된 …예요' 카드로 바뀌고 글은 그대로 보여요
 //  그 아래 댓글 · 답글, 맨 아래 입력창 (PostCommentsView)
 //
-//  코스 · 아카이브 보기와 가져오기(5단계), 신고 · 작성자 프로필(6단계)은 다음 단계에서 붙여요.
+//  남의 글이면 공유 카드에 '내 일정으로 가져오기' · '이 틀로 만들기' → 시트 (ShareImportSheets)
+//  가져오면 만든 일정 · 아카이브를 바로 열어요. 서버가 남의 원본 상세를 주지 않아서 카드 요약까지만 보여요
+//
+//  신고 · 작성자 프로필(6단계)은 다음 단계에서 붙여요.
 //
 import SwiftUI
 
@@ -27,6 +30,11 @@ struct PostDetailView: View {
     @State private var toast: EGToast?
     @State private var showEdit = false
     @State private var askDelete = false
+    @State private var showCourseImport = false
+    @State private var showArchiveImport = false
+    /// 가져와서 만든 것 — 시트가 닫힌 뒤 열어요
+    @State private var importedTrip: TripDetail?
+    @State private var importedArchive: ArchiveDetail?
     @Environment(AppSession.self) private var appSession
     @Environment(\.dismiss) private var dismiss
     private var catalog: RegionCatalog { .shared }
@@ -95,6 +103,26 @@ struct PostDetailView: View {
                    message: "커뮤니티에서 사라지고 되돌릴 수 없어요.\n공유한 코스 · 아카이브는 내 기록에 그대로 남아요.",
                    confirmTitle: "삭제") {
             Task { await delete() }
+        }
+        .egSheet(isPresented: $showCourseImport, title: "언제 떠나세요?") {
+            if let course = model.detail?.sharedCourse {
+                CourseImportSheet(postId: model.postId, course: course,
+                                  onDone: { trip in openImported { importedTrip = trip } },
+                                  onSourceGone: { Task { await model.load() } })
+            }
+        }
+        .egSheet(isPresented: $showArchiveImport, title: "이 틀로 만들어요") {
+            if let archive = model.detail?.sharedArchive {
+                ArchiveImportSheet(postId: model.postId, archive: archive,
+                                   onDone: { archive in openImported { importedArchive = archive } },
+                                   onSourceGone: { Task { await model.load() } })
+            }
+        }
+        .navigationDestination(item: $importedTrip) { trip in
+            TripDetailView(model: TripDetailModel(loaded: trip))
+        }
+        .navigationDestination(item: $importedArchive) { archive in
+            ArchiveDetailView(archive: archive.summary)
         }
         .navigationDestination(isPresented: $showEdit) {
             if let detail = model.detail {
@@ -315,7 +343,8 @@ struct PostDetailView: View {
         VStack(spacing: 10) {
             if post.shareType.includesCourse {
                 if let course = post.sharedCourse, !post.isCourseDeleted {
-                    SharedCourseCard(course: course, regionText: courseRegionText(course))
+                    SharedCourseCard(course: course, regionText: courseRegionText(course),
+                                     onImport: isMine ? nil : { showCourseImport = true })
                 } else {
                     DeletedShareCard(title: "삭제된 여행 코스예요",
                                      message: "작성자가 원본 일정을 지워서 볼 수도, 가져올 수도 없어요. 글과 댓글은 그대로 볼 수 있어요.")
@@ -323,7 +352,8 @@ struct PostDetailView: View {
             }
             if post.shareType.includesArchive {
                 if let archive = post.sharedArchive, !post.isArchiveDeleted {
-                    SharedArchiveCard(archive: archive)
+                    SharedArchiveCard(archive: archive,
+                                      onImport: isMine ? nil : { showArchiveImport = true })
                 } else {
                     DeletedShareCard(title: "삭제된 아카이브예요",
                                      message: "작성자가 원본 아카이브를 지워서 볼 수도, 틀을 가져올 수도 없어요. 글과 댓글은 그대로 볼 수 있어요.")
@@ -339,6 +369,14 @@ struct PostDetailView: View {
     }
 
     // MARK: - 동작
+
+    /// 시트가 닫히는 애니메이션이 끝난 뒤 만든 화면을 열어요 (겹치면 이동이 씹혀요)
+    private func openImported(_ open: @escaping () -> Void) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            open()
+        }
+    }
 
     private func delete() async {
         if await model.delete() {
@@ -385,12 +423,26 @@ private struct LikeButton: View {
 
 // MARK: - 공유 카드
 
-/// 코스 카드 — 보기 · 가져오기 버튼은 5단계에서 붙여요
+/// 코스 카드 — 남의 글이면 아래에 '내 일정으로 가져오기'
 private struct SharedCourseCard: View {
     let course: SharedCourseSummary
     let regionText: String?
+    var onImport: (() -> Void)?
 
     var body: some View {
+        VStack(spacing: 10) {
+            summary
+            if let onImport {
+                Button("내 일정으로 가져오기", systemImage: "square.and.arrow.down", action: onImport)
+                    .buttonStyle(.eg(.primary, size: .small, fullWidth: true))
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
+    }
+
+    private var summary: some View {
         HStack(spacing: 12) {
             ShareThumb(url: course.thumbnailUrl, symbol: "point.topleft.down.to.point.bottomright.curvepath",
                        tint: Color(hex: "#EAF3E0"), line: Color(hex: "#CFE6C6"))
@@ -408,18 +460,29 @@ private struct SharedCourseCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
         .accessibilityElement(children: .combine)
     }
 }
 
-/// 아카이브 카드 — 보기 · 틀 가져오기 버튼은 5단계에서 붙여요
+/// 아카이브 카드 — 남의 글이면 아래에 '이 틀로 내 아카이브 만들기'
 private struct SharedArchiveCard: View {
     let archive: SharedArchiveSummary
+    var onImport: (() -> Void)?
 
     var body: some View {
+        VStack(spacing: 10) {
+            summary
+            if let onImport {
+                Button("이 틀로 내 아카이브 만들기", systemImage: "square.on.square", action: onImport)
+                    .buttonStyle(.eg(.secondary, size: .small, fullWidth: true))
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
+    }
+
+    private var summary: some View {
         HStack(spacing: 12) {
             ShareThumb(url: archive.coverImageUrl, symbol: "photo.on.rectangle.angled",
                        tint: Color(hex: "#8E3B3B"), line: Color(hex: "#2E1D12"), symbolColor: .white)
@@ -436,9 +499,6 @@ private struct SharedArchiveCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
         .accessibilityElement(children: .combine)
     }
 }

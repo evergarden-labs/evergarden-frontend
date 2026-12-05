@@ -49,6 +49,10 @@ struct PlannerListView: View {
             }
         }
         .task { await model.loadIfNeeded() }
+        // 커뮤니티에서 가져오기 등 다른 화면에서 일정이 생기면 새로 받아요
+        .onReceive(NotificationCenter.default.publisher(for: .egTripsChanged)) { _ in
+            Task { await model.reload() }
+        }
         // 상세에서 나오면 잊음 — 다음에 들어갈 때는 서버에서 새로 받음
         .onChange(of: path) { _, newPath in if newPath.isEmpty { justCreated = nil } }
         .onChange(of: model.transientMessage) { _, message in

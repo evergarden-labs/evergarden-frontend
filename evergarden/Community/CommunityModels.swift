@@ -131,6 +131,17 @@ nonisolated struct LikeResult: Decodable, Hashable, Sendable {
 }
 
 /// 게시물 올리기 (COMM-04). tripId · archiveId 중 하나는 있어야 하고, 코스가 없으면 regionCodes 필수
+/// 공유 코스 가져오기 (PLAN-12). 시작일은 꼭 있어야 하고, 제목을 비우면 원본 제목을 써요
+nonisolated struct CourseImportBody: Encodable, Sendable {
+    let startDate: DateOnly
+    let title: String?
+}
+
+/// 공유 아카이브 틀 가져오기 (ARCH-16). 내 아카이브 이름 (1~60자)
+nonisolated struct ArchiveImportBody: Encodable, Sendable {
+    let title: String
+}
+
 nonisolated struct PostCreateBody: Encodable, Sendable {
     let content: String
     let tripId: Int64?
@@ -304,5 +315,23 @@ nonisolated extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta 
     /// 답글 지우기 (COMM-16). 목록에서 빠져요
     static func deleteReply(id: Int64) -> Self {
         .delete("/replies/\(id)")
+    }
+}
+
+// MARK: - 공유한 코스 · 아카이브 가져오기
+
+nonisolated extension APIRequest where Payload == TripDetail, Meta == EmptyMeta {
+    /// 공유 코스를 내 일정으로 복사 (PLAN-12). 장소 · 순서 · 메모까지, 일차는 시작일부터 다시 매겨요
+    /// 404 POST_NOT_FOUND · TRIP_NOT_FOUND(원본이 지워짐)
+    static func importCourse(postId: Int64, _ body: CourseImportBody) -> Self {
+        .post("/posts/\(postId)/course/import", body: body)
+    }
+}
+
+nonisolated extension APIRequest where Payload == ArchiveDetail, Meta == EmptyMeta {
+    /// 공유 아카이브의 틀(테마 · 배치 · 스티커)로 내 아카이브 만들기 (ARCH-16). 사진 · 영상은 빼요
+    /// 404 POST_NOT_FOUND · ARCHIVE_NOT_FOUND(원본이 지워짐)
+    static func importArchive(postId: Int64, _ body: ArchiveImportBody) -> Self {
+        .post("/posts/\(postId)/archive/import", body: body)
     }
 }
