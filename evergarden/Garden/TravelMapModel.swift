@@ -51,6 +51,8 @@ final class TravelMapModel {
     private(set) var error: APIError?
     private(set) var selectedCode: String?
     private(set) var verify: Verify = .idle
+    /// 정원에 식물이 생기거나 자랐거나 쉬는 중이면 보상 화면으로 크게 보여 줘요 (닫으면 nil)
+    var presentedReward: RegionVisitResult?
     /// 지역별 둘러보기 장소 (한 번 받은 건 다시 안 받아요)
     private(set) var places: [String: [PlaceSummary]] = [:]
     private(set) var loadingPlaces: Set<String> = []
@@ -144,7 +146,11 @@ final class TravelMapModel {
     func verifyHere() async {
         guard !isVerifying else { return }
         verify = .verifying
-        verify = .done(await runVerify())
+        let outcome = await runVerify()
+        verify = .done(outcome)
+        if case .reward(let result) = outcome, result.reward?.gardenObject != nil {
+            presentedReward = result
+        }
     }
 
     private func runVerify() async -> Outcome {

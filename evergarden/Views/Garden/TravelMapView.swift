@@ -7,6 +7,7 @@
 //  - 16개 시/도 칸: 다녀온 곳은 초록 + 새싹, 안 간 곳은 점선. 고른 칸은 빨간 테두리
 //  - 아래 판: 고른 지역 이름 · 인증 횟수 · 마지막 인증일 · 관광지 몇 곳(누르면 장소 상세)
 //  - '여기서 방문 인증' → 결과 카드(해금 · 성장 · 쿨다운 · 실패) → '정원 보러 가기' / '다시 시도' / '설정 열기'
+//    식물이 생기거나 자랐거나 쉬는 중이면 보상 화면(GardenRewardView)을 먼저 크게 띄워요
 //
 import SwiftUI
 
@@ -52,6 +53,36 @@ struct TravelMapView: View {
         .navigationDestination(item: $openedPlace) { place in
             PlaceDetailView(placeId: place.placeId, summary: place)
         }
+        .fullScreenCover(isPresented: rewardShown, onDismiss: {
+            if goGardenAfterReward { dismiss() }
+        }) {
+            if let result = model.presentedReward {
+                GardenRewardView(result: result,
+                                 regionName: rewardRegionName(result),
+                                 goGarden: {
+                                     goGardenAfterReward = true
+                                     model.presentedReward = nil
+                                 },
+                                 backToMap: { model.presentedReward = nil })
+            }
+        }
+    }
+
+    @State private var goGardenAfterReward = false
+
+    private var rewardShown: Binding<Bool> {
+        Binding(get: { model.presentedReward != nil },
+                set: { if !$0 { model.presentedReward = nil } })
+    }
+
+    /// 보상은 시/도 전용 식물이라 시/도 줄임말로
+    private func rewardRegionName(_ result: RegionVisitResult) -> String {
+        if let region = result.reward?.gardenObject?.region { return RegionCatalog.shortName(region.name) }
+        if let sido = model.sidoCode(of: result.region),
+           let status = model.statuses.first(where: { $0.region.code == sido }) {
+            return RegionCatalog.shortName(status.region.name)
+        }
+        return result.region.name
     }
 
     // MARK: - 머리
@@ -331,14 +362,16 @@ private struct ResultContent {
             switch result.rewardStatus {
             case .unlocked:
                 title = "새 식물 해금!"
-                body = "\(region) 인증 완료. ‘\(plant?.name ?? "\(region) 전용 식물")’\(Self.subject(plant?.name ?? "물")) 정원에 심어졌어요."
+                let name = plant?.name ?? "\(region) 전용 식물"
+                // 따옴표 뒤에 조사만 붙여요: ‘동백꽃’이 · ‘양배추’가
+                body = "\(region) 인증 완료. ‘\(name)’\(name.withSubjectParticle.suffix(1)) 정원에 심어졌어요."
                 background = Color.EG.greenTint
             case .grown:
                 let name = plant?.name ?? "식물"
                 let from = result.reward?.previousStage.map { "\($0)단계 → " } ?? ""
                 let to = result.reward?.currentStage.map { "\($0)단계로" } ?? "한 단계"
                 title = "식물이 자랐어요"
-                body = "\(region) 인증 완료. \(name)\(Self.subject(name)) \(from)\(to) 자랐어요."
+                body = "\(region) 인증 완료. \(name.withSubjectParticle) \(from)\(to) 자랐어요."
                 background = Color.EG.greenTint
             case .cooldown:
                 title = "인증은 완료됐어요"
@@ -346,7 +379,7 @@ private struct ResultContent {
                     body = "같은 지역은 7일에 한 번만 자라요. \(TravelMapView.monthDay(next))부터 다시 키울 수 있어요."
                 } else {
                     let name = plant?.name ?? "이 지역 식물"
-                    body = "\(name)\(Self.subject(name)) 이미 다 자랐어요. \(region) 방문 기록은 남겨 뒀어요."
+                    body = "\(name.withSubjectParticle) 이미 다 자랐어요. \(region) 방문 기록은 남겨 뒀어요."
                 }
                 background = Color(hex: "#FFF1C9")
             case .none:
@@ -390,12 +423,6 @@ private struct ResultContent {
         guard let sido = model.sidoCode(of: region),
               let status = model.statuses.first(where: { $0.region.code == sido }) else { return region.name }
         return "\(RegionCatalog.shortName(status.region.name)) \(region.name)"
-    }
-
-    /// 받침이 있으면 "이", 없으면 "가"
-    private static func subject(_ word: String) -> String {
-        guard let last = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(last.value) else { return "이" }
-        return (last.value - 0xAC00) % 28 == 0 ? "가" : "이"
     }
 }
 

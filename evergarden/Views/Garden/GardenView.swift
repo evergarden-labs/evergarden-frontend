@@ -168,9 +168,11 @@ struct GardenView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface))
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.EG.surface)
+                .shadow(color: Color(hex: "#281C14").opacity(0.18), radius: 10, y: 8)
+        )
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
-        .shadow(color: Color(hex: "#281C14").opacity(0.18), radius: 10, y: 8)
         .accessibilityElement(children: .combine)
     }
 
@@ -239,9 +241,11 @@ struct GardenView: View {
         }
         .padding(EdgeInsets(top: 20, leading: 18, bottom: 8, trailing: 18))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.EG.surface))
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.EG.surface)
+                .shadow(color: Color(hex: "#281C14").opacity(0.18), radius: 10, y: 8)
+        )
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
-        .shadow(color: Color(hex: "#281C14").opacity(0.18), radius: 10, y: 8)
         .overlay(alignment: .topTrailing) {
             Image("mascot_fairy")
                 .resizable()
