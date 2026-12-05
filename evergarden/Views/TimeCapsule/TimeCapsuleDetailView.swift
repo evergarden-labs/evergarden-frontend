@@ -369,7 +369,8 @@ struct TimeCapsuleDetailView: View {
     }
 
     private func notice(bold: String, text: String) -> some View {
-        (Text(bold).font(.egBody(13, .bold)) + Text(" " + text).font(.egBody(13)))
+        Text("\(Text(bold).font(.egBody(13, .bold))) \(text)")
+            .font(.egBody(13))
             .foregroundStyle(Color(hex: "#8C1D18"))
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
