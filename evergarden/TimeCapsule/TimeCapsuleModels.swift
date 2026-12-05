@@ -240,8 +240,8 @@ nonisolated enum CapsuleText {
         return "하루"
     }
 
-    /// 편지 끝 서명 — "2025년 가을의 나"
-    static func signature(_ date: Date) -> String {
+    /// 편지 끝 서명 — 내가 쓴 편지면 "2025년 가을의 나", 받은 편지면 "2025년 가을, 바다정원사"
+    static func signature(_ date: Date, from nickname: String? = nil) -> String {
         let parts = Calendar.current.dateComponents([.year, .month], from: date)
         let season = switch parts.month ?? 1 {
         case 3...5: "봄"
@@ -249,6 +249,7 @@ nonisolated enum CapsuleText {
         case 9...11: "가을"
         default: "겨울"
         }
+        if let nickname { return "\(parts.year ?? 0)년 \(season), \(nickname)" }
         return "\(parts.year ?? 0)년 \(season)의 나"
     }
 

@@ -10,6 +10,10 @@
 //    · 위치 캡슐 → '위치 확인하기' → 멀면 '○○에서 1.2km 떨어져 있어요'
 //  - 열어봄: 편지(줄 공책) · 사진 · '답장 캡슐 묻기' · '열어본 기록 보기'
 //  봉인 중에는 서버가 글 · 사진을 주지 않아서 '글 1편 · 사진 n장'은 보여 줄 수 없어요
+//  역할별로 달라요 (CapsuleRole)
+//  - 받은 캡슐: 보낸 사람을 보여 주고, 편지 서명도 그 사람 이름으로
+//  - 보낸 캡슐: 열기 · 위치 확인이 없어요. 받는 사람이 열기 전엔 내용도 못 봐요 (서버가 안 줘요)
+//  - 삭제는 내 목록에서만 — 상대 목록에는 남아요 (나에게 쓴 캡슐은 그냥 지워져요)
 //
 import SwiftUI
 
@@ -18,6 +22,8 @@ struct TimeCapsuleDetailView: View {
     let onChange: () -> Void
     /// '열어본 기록 보기'
     let showOpenedList: () -> Void
+    /// '보낸 캡슐 보기' (내가 보낸 캡슐을 받는 사람이 열었을 때)
+    let showSentList: () -> Void
     /// '답장 캡슐 묻기' — 이 캡슐 제목과 받을 사람(주고받은 상대, 나에게 쓴 캡슐이면 nil)을 넘겨요
     let writeReply: (CapsuleReply) -> Void
 
@@ -30,14 +36,20 @@ struct TimeCapsuleDetailView: View {
     @Environment(AppSession.self) private var appSession
 
     init(capsuleId: Int64, onChange: @escaping () -> Void = {}, showOpenedList: @escaping () -> Void = {},
-         writeReply: @escaping (CapsuleReply) -> Void = { _ in }) {
+         showSentList: @escaping () -> Void = {}, writeReply: @escaping (CapsuleReply) -> Void = { _ in }) {
         _model = State(initialValue: TimeCapsuleDetailModel(capsuleId: capsuleId))
         self.onChange = onChange
         self.showOpenedList = showOpenedList
+        self.showSentList = showSentList
         self.writeReply = writeReply
     }
 
     private static let sky = Color(hex: "#2E4F74")
+
+    /// 이 캡슐에서 나는 누구인지 — 아직 못 받았으면 나에게 쓴 캡슐처럼
+    private var role: CapsuleRole {
+        model.detail?.role(myUserId: appSession.profile?.userId) ?? .toSelf
+    }
 
     var body: some View {
         Group {
@@ -88,10 +100,8 @@ struct TimeCapsuleDetailView: View {
             model.notice = nil
         }
         .egConfirm(isPresented: $askDelete,
-                   title: "캡슐을 삭제할까요?",
-                   message: model.detail?.status == .opened
-                       ? "담긴 편지가 사라지고\n되돌릴 수 없어요."
-                       : "열어보지 않은 편지도 함께 사라지고\n되돌릴 수 없어요.",
+                   title: deleteTitle,
+                   message: deleteMessage,
                    confirmTitle: "삭제") {
             Task {
                 if await model.delete() {
@@ -135,7 +145,7 @@ struct TimeCapsuleDetailView: View {
             }
             Spacer()
             Menu {
-                Button("캡슐 삭제", systemImage: "trash", role: .destructive) { askDelete = true }
+                Button(role == .toSelf ? "캡슐 삭제" : "내 목록에서 삭제", systemImage: "trash", role: .destructive) { askDelete = true }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .bold))
@@ -149,6 +159,29 @@ struct TimeCapsuleDetailView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
+    }
+
+    // MARK: - 삭제 문구
+
+    private var deleteTitle: String {
+        switch role {
+        case .toSelf: "캡슐을 삭제할까요?"
+        case .received: "받은 캡슐을 삭제할까요?"
+        case .sent: "보낸 캡슐을 삭제할까요?"
+        }
+    }
+
+    private var deleteMessage: String {
+        switch role {
+        case .toSelf:
+            model.detail?.status == .opened
+                ? "담긴 편지가 사라지고\n되돌릴 수 없어요."
+                : "열어보지 않은 편지도 함께 사라지고\n되돌릴 수 없어요."
+        case .received:
+            "내 목록에서만 사라지고 되돌릴 수 없어요.\n보낸 사람에게는 알리지 않아요."
+        case .sent:
+            "내 보낸 캡슐에서만 사라지고 되돌릴 수 없어요.\n받는 사람은 그대로 받아 볼 수 있어요."
+        }
     }
 
     // MARK: - 봉인 중 · 열 수 있음
@@ -197,12 +230,28 @@ struct TimeCapsuleDetailView: View {
 
     private func headline(_ detail: TimeCapsuleDetail, tooFar: Bool) -> String {
         if detail.status == .unlockable {
-            return "\(CapsuleText.span(from: detail.createdAt, to: Date())) 전의 내가 보낸\n캡슐이 도착했어요"
+            switch role {
+            case .toSelf:
+                return "\(CapsuleText.span(from: detail.createdAt, to: Date())) 전의 내가 보낸\n캡슐이 도착했어요"
+            case .received:
+                return "\(detail.sender?.nickname ?? "누군가")님이 보낸\n캡슐이 도착했어요"
+            case .sent:
+                return "\(detail.recipient?.nickname ?? "받는 사람")님에게\n캡슐이 도착했어요"
+            }
         }
         return tooFar ? "조금만 더 가까이 가 주세요" : "아직 봉인되어 있어요"
     }
 
     private func subline(_ detail: TimeCapsuleDetail, tooFar: Bool) -> String {
+        if role == .sent {
+            let name = detail.recipient?.nickname ?? "받는 사람"
+            if detail.status == .unlockable {
+                return "\(name)님이 열면 알려 드려요. 그때부터 나도 글과 사진을 다시 볼 수 있어요."
+            }
+            return detail.unlockType == .location
+                ? "\(name)님이 정해 둔 장소에 가면 열 수 있어요. 열기 전까지는 나도 글과 사진을 볼 수 없어요."
+                : "정해 둔 날이 되면 \(name)님이 열 수 있어요. 열기 전까지는 나도 글과 사진을 볼 수 없어요."
+        }
         switch (detail.status, detail.unlockType) {
         case (.unlockable, .date):
             return "약속한 날이 됐어요. 열면 그때 남긴 글과 사진을 볼 수 있어요."
@@ -235,6 +284,18 @@ struct TimeCapsuleDetailView: View {
                     .fixedSize()
             }
 
+            if let person = personLine(detail) {
+                Label {
+                    Text(person)
+                        .lineLimit(1)
+                } icon: {
+                    Image(systemName: role == .sent ? "paperplane" : "envelope.open")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .font(.egBody(14, .bold))
+                .foregroundStyle(Color(hex: "#A0521A"))
+            }
+
             conditionRow(detail)
 
             if detail.status == .sealed, detail.unlockType == .date, let fraction = summary.waitedFraction() {
@@ -253,7 +314,8 @@ struct TimeCapsuleDetailView: View {
             }
 
             Label {
-                Text(ready ? "편지와 사진 · 열면 볼 수 있어요"
+                Text(role == .sent ? "편지와 사진 · 받는 사람이 열면 볼 수 있어요"
+                     : ready ? "편지와 사진 · 열면 볼 수 있어요"
                      : detail.unlockType == .date ? "편지와 사진 · 열리는 날까지 비공개" : "편지와 사진 · 그 장소에 가기 전까지 비공개")
             } icon: {
                 Image(systemName: "envelope")
@@ -264,7 +326,10 @@ struct TimeCapsuleDetailView: View {
 
             locationNotice(detail)
 
-            if ready {
+            if role == .sent {
+                // 보낸 사람은 열 수 없어요 — 받는 사람만
+                EmptyView()
+            } else if ready {
                 primaryButton(model.isOpening ? "여는 중…" : "캡슐 열기") {
                     Task {
                         if await model.open() { onChange() }
@@ -329,6 +394,7 @@ struct TimeCapsuleDetailView: View {
     /// 조건 옆 짧은 상태 — "오늘 열림" · "D-1123" · "1.2km 떨어짐"
     private func conditionState(_ detail: TimeCapsuleDetail) -> (text: String, color: String)? {
         if detail.status == .unlockable {
+            if role == .sent { return ("도착", "#A0521A") }
             if detail.unlockType == .location { return ("도착", "#A0521A") }
             let date = detail.unlockCondition.unlockDate ?? detail.unlockDate
             return (date == DateOnly.today ? "오늘 열림" : "열림", "#A0521A")
@@ -418,7 +484,9 @@ struct TimeCapsuleDetailView: View {
                 .padding(.horizontal, 4)
                 .padding(.bottom, 10)
 
-                CapsuleLetter(content: detail.content ?? "", signature: CapsuleText.signature(detail.createdAt))
+                CapsuleLetter(content: detail.content ?? "",
+                              signature: CapsuleText.signature(detail.createdAt,
+                                                               from: role == .received ? detail.sender?.nickname : nil))
 
                 if !detail.media.isEmpty {
                     CapsulePhotoGrid(media: detail.media) { viewerStart = $0.mediaId }
@@ -426,9 +494,16 @@ struct TimeCapsuleDetailView: View {
 
                 HStack(spacing: 10) {
                     openedButton("답장 캡슐 묻기", fill: "#FFFAF2") { writeReply(reply(to: detail)) }
-                    openedButton("열어본 기록 보기", fill: "#F4A9A3") {
-                        showOpenedList()
-                        dismiss()
+                    if role == .sent {
+                        openedButton("보낸 캡슐 보기", fill: "#F4A9A3") {
+                            showSentList()
+                            dismiss()
+                        }
+                    } else {
+                        openedButton("열어본 기록 보기", fill: "#F4A9A3") {
+                            showOpenedList()
+                            dismiss()
+                        }
                     }
                 }
                 .padding(.top, 4)
@@ -468,10 +543,26 @@ struct TimeCapsuleDetailView: View {
     }
 
     /// "2025.11.29에 묻고 · 2026.11.29에 열었어요 · 1년 만"
+    /// 받은 캡슐 "바다정원사님이 2025.11.29에 보내고 · …", 보낸 캡슐 "2025.11.29에 보내고 · 2026.11.29에 바다정원사님이 열었어요 · …"
     private func openedLine(_ detail: TimeCapsuleDetail) -> String {
         let buried = DateOnly(detail.createdAt).dotted
-        guard let openedAt = detail.openedAt else { return "\(buried)에 묻었어요" }
-        return "\(buried)에 묻고 · \(DateOnly(openedAt).dotted)에 열었어요 · \(CapsuleText.span(from: detail.createdAt, to: openedAt)) 만"
+        let start: String = switch role {
+        case .toSelf: "\(buried)에 묻"
+        case .received: "\(detail.sender?.nickname ?? "누군가")님이 \(buried)에 보내"
+        case .sent: "\(buried)에 보내"
+        }
+        guard let openedAt = detail.openedAt else { return role == .toSelf ? "\(buried)에 묻었어요" : "\(start)고 아직 열지 않았어요" }
+        let opener = role == .sent ? "\(detail.recipient?.nickname ?? "받는 사람")님이 " : ""
+        return "\(start)고 · \(DateOnly(openedAt).dotted)에 \(opener)열었어요 · \(CapsuleText.span(from: detail.createdAt, to: openedAt)) 만"
+    }
+
+    /// 조건 카드의 사람 줄 — "바다정원사님이 보냈어요" · "바다정원사님에게 보냈어요" · 나에게 쓴 캡슐은 없음
+    private func personLine(_ detail: TimeCapsuleDetail) -> String? {
+        switch role {
+        case .toSelf: nil
+        case .received: detail.sender.map { "\($0.nickname)님이 보냈어요" }
+        case .sent: detail.recipient.map { "\($0.nickname)님에게 보냈어요" }
+        }
     }
 }
 

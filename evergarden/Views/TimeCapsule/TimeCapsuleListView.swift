@@ -69,6 +69,7 @@ struct TimeCapsuleListView: View {
                     TimeCapsuleDetailView(capsuleId: id,
                                           onChange: { Task { await model.load() } },
                                           showOpenedList: { model.tab = .opened },
+                                          showSentList: { model.tab = .sent },
                                           writeReply: { reply in path.append(.create(replyTo: reply)) })
                     // 답장을 묻고 [상세 A, 만들기] → [상세 B]로 바뀌면 같은 자리라 화면이 A를 그대로 들고 있어요
                     .id(id)
