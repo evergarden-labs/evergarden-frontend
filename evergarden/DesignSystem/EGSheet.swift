@@ -34,6 +34,15 @@ extension View {
             EGSheetContainer(title: title, content: content)
         }
     }
+
+    /// 대상이 있을 때 띄우는 시트 (신고처럼 무엇에 대한 시트인지에 따라 제목이 바뀔 때)
+    func egSheet<Item: Identifiable, Content: View>(item: Binding<Item?>,
+                                                    title: @escaping (Item) -> String?,
+                                                    @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        sheet(item: item) { value in
+            EGSheetContainer(title: title(value)) { content(value) }
+        }
+    }
 }
 
 private struct EGSheetContainer<Content: View>: View {

@@ -546,7 +546,8 @@ private struct StopRow: View {
 /// 그날 장소를 번호 핀으로 찍고 방문 순서대로 잇는 코스 지도 (PLAN-10)
 /// - 이동 반경을 점선 원으로, 구간 직선거리를 선 가운데에 표시 (화면에서 짧은 구간은 생략 — 목록엔 나옴)
 /// - 총 이동·반경 요약과 축척은 지도 위 빈 곳에 따로 둠 (`CourseSummary`, `MapScaleView`)
-private struct TripDayMap: View {
+/// - 커뮤니티의 공유 코스 미리보기(SharedCourseView)도 같이 써요
+struct TripDayMap: View {
     let day: TripDay?
     let scope: Namespace.ID
     @State private var position: MapCameraPosition = .automatic
@@ -672,8 +673,8 @@ private struct TripDayMap: View {
     }
 }
 
-/// 지도 위 요약: 총 이동(직선) · 이동 반경 — 장소가 두 곳 이상일 때만
-private struct CourseSummary: View {
+/// 지도 위 요약: 총 이동(직선) · 이동 반경 — 장소가 두 곳 이상일 때만 (공유 코스 미리보기도 같이 써요)
+struct CourseSummary: View {
     let places: [PlaceSummary]
 
     var body: some View {

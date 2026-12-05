@@ -46,6 +46,10 @@ struct ArchiveListView: View {
             }
         }
         .task { await model.loadIfNeeded() }
+        // 커뮤니티에서 가져오기 등 다른 화면에서 아카이브이 생기면 새로 받아요
+        .onReceive(NotificationCenter.default.publisher(for: .egArchivesChanged)) { _ in
+            Task { await model.reload() }
+        }
         // 상세에서 돌아오면 새로 받음 (사진 주소가 1시간 뒤 만료돼요)
         .onChange(of: path) { _, newPath in
             if newPath.isEmpty { Task { await model.reload() } }
