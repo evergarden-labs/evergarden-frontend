@@ -48,16 +48,6 @@ enum GardenTab: String, CaseIterable {
     }
 }
 
-// 2. 정원에 배치될 식물 데이터 모델
-struct GardenElement: Identifiable {
-    let id = UUID()
-    let name: String
-    let imageName: String
-    let position: CGPoint // 화면 내 배치될 상대적 좌표 (x: 0.0~1.0, y: 0.0~1.0)
-    let requiredArchiveCount: Int // 이 식물이 나타나기 위한 최소 아카이브 수
-}
-
-
 // 1. 타임캡슐의 식물 성장 단계
 enum GrowthStage {
     case seed       // 씨앗 (아주 먼 미래)
