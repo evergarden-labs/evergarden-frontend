@@ -5,8 +5,9 @@
 //  타임캡슐 탭 (TC-02 · TC-06) — 디자인 캔버스 '타임캡슐 목록'
 //  - 위: 밤하늘 · '타임캡슐' · 등불
 //  - 열 수 있는 캡슐이 있으면 '지금 열 수 있는 캡슐이 n개 있어요' 띠
-//  - '봉인된 캡슐 / 열어본 기록' 탭
+//  - '봉인된 캡슐 / 열어본 기록 / 보낸 캡슐' 탭
 //  - 카드: 유리병 · 제목 · 열리는 조건(날짜 · D-day / 장소) · 상태(열 수 있음 · 봉인 중 · 열어봄) → 누르면 상세
+//    다른 사람과 주고받은 캡슐은 "○○님이 보냄" · "○○님에게"를 한 줄 더 보여 줘요
 //  - 오른쪽 아래 '+ 캡슐 묻기' → 만들기
 //  - 타임캡슐 알림을 누르면 이 탭으로 와서 그 캡슐 상세가 바로 열려요 (CapsuleUnlockWatcher)
 //
@@ -15,8 +16,8 @@ import SwiftUI
 /// 타임캡슐 탭 안에서 갈 수 있는 화면
 enum TimeCapsuleRoute: Hashable {
     case detail(Int64)
-    /// 만들기 — 열어본 캡슐에서 답장으로 왔으면 그 캡슐 제목
-    case create(replyTo: String?)
+    /// 만들기 — 열어본 캡슐에서 답장으로 왔으면 그 캡슐 제목과 받을 사람
+    case create(replyTo: CapsuleReply?)
 }
 
 struct TimeCapsuleListView: View {
@@ -68,13 +69,14 @@ struct TimeCapsuleListView: View {
                     TimeCapsuleDetailView(capsuleId: id,
                                           onChange: { Task { await model.load() } },
                                           showOpenedList: { model.tab = .opened },
-                                          writeReply: { title in path.append(.create(replyTo: title)) })
+                                          showSentList: { model.tab = .sent },
+                                          writeReply: { reply in path.append(.create(replyTo: reply)) })
                     // 답장을 묻고 [상세 A, 만들기] → [상세 B]로 바뀌면 같은 자리라 화면이 A를 그대로 들고 있어요
                     .id(id)
                 case .create(let replyTo):
                     TimeCapsuleCreateView(replyTo: replyTo) { created in
-                        // 만든 캡슐로 — 뒤로 가면 목록 (봉인된 캡슐 탭)
-                        model.tab = .sealed
+                        // 만든 캡슐로 — 뒤로 가면 목록 (다른 사람에게 보냈으면 보낸 캡슐 탭, 아니면 봉인된 캡슐 탭)
+                        model.tab = created.recipient == nil ? .sealed : .sent
                         path = [.detail(created.capsuleId)]
                         Task { await model.load() }
                     }
@@ -152,7 +154,7 @@ struct TimeCapsuleListView: View {
                 .font(.egDisplay(32))
                 .foregroundStyle(Color(hex: "#FFF6E4"))
                 .accessibilityAddTraits(.isHeader)
-            Text("날짜가 되거나 그 장소에 가면\n미래의 나에게 열려요")
+            Text("날짜가 되거나 그 장소에 가면\n미래의 나 · 소중한 사람에게 열려요")
                 .font(.egBody(14))
                 .foregroundStyle(Color(hex: "#DCE7F3"))
                 .lineSpacing(4)
@@ -246,7 +248,7 @@ struct TimeCapsuleListView: View {
                 LazyVStack(spacing: 12) {
                     ForEach(model.items) { capsule in
                         NavigationLink(value: TimeCapsuleRoute.detail(capsule.capsuleId)) {
-                            CapsuleRow(capsule: capsule)
+                            CapsuleRow(capsule: capsule, isSent: model.tab == .sent)
                         }
                         .buttonStyle(.plain)
                     }
@@ -263,12 +265,10 @@ struct TimeCapsuleListView: View {
                 .scaledToFit()
                 .frame(height: 96)
                 .accessibilityHidden(true)
-            Text(model.tab == .sealed ? "아직 묻은 캡슐이 없어요" : "아직 열어본 캡슐이 없어요")
+            Text(emptyTitle)
                 .font(.egDisplay(20))
                 .foregroundStyle(Color.EG.textTitle)
-            Text(model.tab == .sealed
-                 ? "날짜나 장소를 정해 두면, 그때 미래의 내가 열어 볼 수 있어요."
-                 : "봉인한 캡슐이 열리면 여기에 모여요.")
+            Text(emptyMessage)
                 .font(.egBody(14))
                 .foregroundStyle(Color.EG.textSecondary)
                 .multilineTextAlignment(.center)
@@ -277,15 +277,33 @@ struct TimeCapsuleListView: View {
         .frame(maxWidth: .infinity)
         .padding(.top, 40)
     }
+
+    private var emptyTitle: String {
+        switch model.tab {
+        case .sealed: "아직 묻은 캡슐이 없어요"
+        case .opened: "아직 열어본 캡슐이 없어요"
+        case .sent: "아직 보낸 캡슐이 없어요"
+        }
+    }
+
+    private var emptyMessage: String {
+        switch model.tab {
+        case .sealed: "날짜나 장소를 정해 두면, 그때 미래의 내가 열어 볼 수 있어요."
+        case .opened: "봉인한 캡슐이 열리면 여기에 모여요."
+        case .sent: "캡슐을 묻을 때 '다른 사람에게'를 고르면 소중한 사람에게 보낼 수 있어요. 받은 사람이 열면 알려 드려요."
+        }
+    }
 }
 
 // MARK: - 카드
 
 private struct CapsuleRow: View {
     let capsule: TimeCapsuleSummary
+    /// '보낸 캡슐' 탭의 카드 — 받는 사람을 보여 주고, 상태는 받는 사람 쪽 기준이에요
+    var isSent = false
 
     var body: some View {
-        let style = Style(capsule.status)
+        let style = Style(capsule.status, isSent: isSent)
         HStack(spacing: 12) {
             jar
             VStack(alignment: .leading, spacing: 4) {
@@ -302,6 +320,17 @@ private struct CapsuleRow: View {
                 }
                 .font(.egBody(13))
                 .foregroundStyle(Color.EG.textSecondary)
+                if let person {
+                    Label {
+                        Text(person)
+                            .lineLimit(1)
+                    } icon: {
+                        Image(systemName: isSent ? "paperplane" : "envelope.open")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .font(.egBody(12, .bold))
+                    .foregroundStyle(Color(hex: "#A0521A"))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(style.label)
@@ -316,10 +345,16 @@ private struct CapsuleRow: View {
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: style.background)))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .strokeBorder(capsule.status == .unlockable ? Color.EG.outline : Color(hex: "#E2D3C1"), lineWidth: 2))
+            .strokeBorder(capsule.status == .unlockable && !isSent ? Color.EG.outline : Color(hex: "#E2D3C1"), lineWidth: 2))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(capsule.title), \(condition), \(style.label)")
+        .accessibilityLabel([capsule.title, person, condition, style.label].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// "바다정원사님에게" (보낸 캡슐) · "바다정원사님이 보냄" (받은 캡슐) · 나에게 쓴 캡슐은 없음
+    private var person: String? {
+        if isSent { return capsule.recipient.map { "\($0.nickname)님에게" } }
+        return capsule.sender.map { "\($0.nickname)님이 보냄" }
     }
 
     /// 열어본 캡슐은 첫 사진, 없으면 유리병
@@ -352,14 +387,16 @@ private struct CapsuleRow: View {
     }
 
     private struct Style {
-        let label: String
+        var label: String
         let fill: String
         let text: String
         let background: String
 
-        init(_ status: TimeCapsuleStatus) {
+        init(_ status: TimeCapsuleStatus, isSent: Bool) {
             (label, fill, text) = status.badge
-            background = status == .unlockable ? "#FFF6DC" : "#FFFAF2"
+            // 보낸 사람은 열 수 없어요 — '열 수 있음' 대신 상대에게 '도착'했다고만
+            if isSent, status == .unlockable { label = "도착" }
+            background = status == .unlockable && !isSent ? "#FFF6DC" : "#FFFAF2"
         }
     }
 }

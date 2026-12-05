@@ -4,7 +4,7 @@
 //
 //  타임캡슐 만들기 (TC-01) — 디자인 캔버스 '타임캡슐 만들기'
 //  - 위: 뒤로 · '캡슐 묻기' · 씨앗 병
-//  - 제목 · 담을 사진(n / 20) · 미래의 나에게
+//  - 제목 · 누구에게(나에게 / 다른 사람에게 — 닉네임으로 찾기) · 담을 사진(n / 20) · 편지("미래의 나에게" · "○○에게")
 //  - 언제 열릴까요? '날짜가 되면'(날짜 고르기) / '그 장소에 가면'(장소 고르기 · 반경 100m · 300m · 1km)
 //  - 아래: '봉인하면 열릴 때까지 내용을 볼 수 없어요' · '봉인하고 묻기'
 //  쓰던 게 있으면 나갈 때 한 번 물어봐요
@@ -20,15 +20,15 @@ struct TimeCapsuleCreateView: View {
     @State private var toast: EGToast?
     @State private var askLeave = false
     @State private var pickingPlace = false
+    @State private var searchTask: Task<Void, Never>?
     @FocusState private var contentFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppSession.self) private var appSession
 
-    /// - replyTo: 열어본 캡슐에서 '답장 캡슐 묻기'로 왔으면 그 캡슐 제목
-    init(replyTo: String? = nil, onCreated: @escaping (TimeCapsuleDetail) -> Void) {
+    /// - replyTo: 열어본 캡슐에서 '답장 캡슐 묻기'로 왔으면 그 캡슐 제목과 받을 사람
+    init(replyTo: CapsuleReply? = nil, onCreated: @escaping (TimeCapsuleDetail) -> Void) {
         let model = TimeCapsuleCreateModel()
-        if let replyTo {
-            model.title = String("\(replyTo)에 보내는 답장".prefix(TimeCapsuleCreateModel.titleLimit))
-        }
+        if let replyTo { model.prefill(reply: replyTo) }
         _model = State(initialValue: model)
         self.onCreated = onCreated
     }
@@ -42,6 +42,7 @@ struct TimeCapsuleCreateView: View {
                                 message: model.titleError.map { .error($0) },
                                 maxLength: TimeCapsuleCreateModel.titleLimit)
                         .onChange(of: model.title) { _, _ in model.clearServerError("title") }
+                    recipientSection
                     photos
                     letter
                     condition
@@ -72,6 +73,7 @@ struct TimeCapsuleCreateView: View {
             CapsulePlacePicker(initial: model.place, radius: model.radius) { model.place = $0 }
         }
         .interactiveDismissDisabled(model.isSubmitting)
+        .onChange(of: appSession.profile?.userId, initial: true) { _, id in model.myUserId = id }
     }
 
     // MARK: - 머리
@@ -106,6 +108,148 @@ struct TimeCapsuleCreateView: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 8)
+    }
+
+    // MARK: - 누구에게
+
+    private var recipientSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("누구에게 보낼까요?")
+                .font(.egLabel)
+                .foregroundStyle(Color.EG.textBody)
+            HStack(spacing: 8) {
+                modeButton("나에게", selected: !model.sendsToOther) { model.sendsToOther = false }
+                modeButton("다른 사람에게", selected: model.sendsToOther) { model.sendsToOther = true }
+            }
+            if model.sendsToOther {
+                Group {
+                    if let recipient = model.recipient {
+                        chosenRecipient(recipient)
+                    } else {
+                        recipientSearch
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(hex: "#FFFAF2")))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(model.recipientError == nil ? Color(hex: "#E2D3C1") : Color.EG.errorLine, lineWidth: 2))
+            }
+            if let error = model.recipientError {
+                Text(error)
+                    .font(.egCaption)
+                    .foregroundStyle(Color.EG.errorText)
+            }
+        }
+    }
+
+    private func chosenRecipient(_ recipient: PostAuthor) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                initialAvatar(recipient.nickname)
+                Text(recipient.nickname)
+                    .font(.egBody(15, .bold))
+                    .foregroundStyle(Color.EG.textTitle)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Button("바꾸기") { model.clearRecipient() }
+                    .font(.egBody(13, .bold))
+                    .foregroundStyle(Color(hex: "#2F6E55"))
+                    .disabled(model.isSubmitting)
+            }
+            Text("봉인하면 \(recipient.nickname)님에게 도착 알림이 가요. 받은 사람이 열기 전에는 나도 내용을 볼 수 없어요.")
+                .font(.egBody(12))
+                .foregroundStyle(Color.EG.textSecondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var recipientSearch: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.EG.textSecondary)
+                TextField("닉네임으로 찾기", text: $model.recipientQuery)
+                    .font(.egBody(15))
+                    .foregroundStyle(Color.EG.textTitle)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { runSearch(now: true) }
+                if model.isSearching { ProgressView().controlSize(.small) }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(Capsule().fill(Color.EG.surfaceInput))
+            .overlay(Capsule().stroke(Color.EG.outline, lineWidth: 2))
+            .onChange(of: model.recipientQuery) { _, _ in runSearch(now: false) }
+
+            Text("에버가든에 가입한 사람만 닉네임으로 찾을 수 있어요. 닉네임을 정확히 적어 주세요.")
+                .font(.egBody(12))
+                .foregroundStyle(Color.EG.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !model.searchResults.isEmpty {
+                VStack(spacing: 6) {
+                    ForEach(model.searchResults) { profile in searchRow(profile) }
+                }
+            } else if let nickname = model.searchedNickname, nickname == model.trimmedRecipientQuery {
+                Text("'\(nickname)' 닉네임을 찾지 못했어요.")
+                    .font(.egBody(13))
+                    .foregroundStyle(Color.EG.textSecondary)
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.EG.surfaceSunken))
+            }
+        }
+    }
+
+    private func searchRow(_ profile: PublicProfile) -> some View {
+        let isMe = model.isMe(profile.userId)
+        return HStack(spacing: 10) {
+            initialAvatar(profile.nickname)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(profile.nickname)
+                    .font(.egBody(14, .bold))
+                    .foregroundStyle(Color.EG.textTitle)
+                if isMe {
+                    Text("나예요 · '나에게'를 골라 주세요")
+                        .font(.egBody(12))
+                        .foregroundStyle(Color.EG.textPlaceholder)
+                }
+            }
+            Spacer(minLength: 0)
+            if !isMe {
+                Button("고르기") { model.choose(profile) }
+                    .buttonStyle(.eg(.primary, size: .small))
+            }
+        }
+        .padding(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 8))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.EG.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.EG.lineSoft, lineWidth: 2))
+    }
+
+    private func initialAvatar(_ nickname: String) -> some View {
+        Text(String(nickname.prefix(1)))
+            .font(.egBody(13, .bold))
+            .foregroundStyle(Color.EG.textTitle)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(Color(hex: "#F9D58C")))
+            .overlay(Circle().stroke(Color.EG.outline, lineWidth: 2))
+            .accessibilityHidden(true)
+    }
+
+    /// 글자를 멈추고 잠깐 뒤에 찾아요 (정확히 같은 닉네임만 나와서 글자마다 찾을 필요 없음)
+    private func runSearch(now: Bool) {
+        searchTask?.cancel()
+        searchTask = Task {
+            if !now { try? await Task.sleep(for: .milliseconds(450)) }
+            guard !Task.isCancelled else { return }
+            await model.searchRecipient()
+        }
     }
 
     // MARK: - 사진
@@ -187,11 +331,12 @@ struct TimeCapsuleCreateView: View {
         let error = model.contentError
         let over = model.content.count > TimeCapsuleCreateModel.contentLimit
         return VStack(alignment: .leading, spacing: 8) {
-            Text("미래의 나에게")
+            Text(model.letterTitle)
                 .font(.egLabel)
                 .foregroundStyle(Color.EG.textBody)
-            TextField("미래의 나에게", text: $model.content,
-                      prompt: Text("그날의 나에게 하고 싶은 말을 적어 주세요").foregroundStyle(Color.EG.textPlaceholder),
+            TextField(model.letterTitle, text: $model.content,
+                      prompt: Text(model.isToOther ? "열어 볼 날의 \(model.recipient?.nickname ?? "")님에게 하고 싶은 말을 적어 주세요"
+                                   : "그날의 나에게 하고 싶은 말을 적어 주세요").foregroundStyle(Color.EG.textPlaceholder),
                       axis: .vertical)
                 .font(.egBody(15))
                 .foregroundStyle(Color.EG.textTitle)
@@ -207,7 +352,7 @@ struct TimeCapsuleCreateView: View {
                     .strokeBorder(error != nil || over ? Color.EG.errorLine
                                   : (contentFocused ? Color.EG.outline : Color.EG.lineMuted), lineWidth: 2))
                 .onChange(of: model.content) { _, _ in model.clearServerError("content") }
-                .accessibilityLabel("미래의 나에게")
+                .accessibilityLabel(model.letterTitle)
             HStack(alignment: .top) {
                 if let error {
                     Text(error)
@@ -236,8 +381,8 @@ struct TimeCapsuleCreateView: View {
                     .foregroundStyle(Color.EG.textSecondary)
             }
             HStack(spacing: 8) {
-                modeButton(.date, "날짜가 되면")
-                modeButton(.location, "그 장소에 가면")
+                modeButton("날짜가 되면", selected: model.unlockType == .date) { model.unlockType = .date }
+                modeButton("그 장소에 가면", selected: model.unlockType == .location) { model.unlockType = .location }
             }
             Group {
                 switch model.unlockType {
@@ -258,11 +403,8 @@ struct TimeCapsuleCreateView: View {
         }
     }
 
-    private func modeButton(_ type: CapsuleUnlockType, _ title: String) -> some View {
-        let selected = model.unlockType == type
-        return Button {
-            model.unlockType = type
-        } label: {
+    private func modeButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Text(title)
                 .font(.egDisplay(17))
                 .foregroundStyle(Color(hex: "#3B2A1E"))
@@ -292,7 +434,7 @@ struct TimeCapsuleCreateView: View {
                     .environment(\.timeZone, APIDateCoding.timeZone)
                     .tint(Color(hex: "#C2554B"))
             }
-            Text("그날이 되면 알림으로 알려 드려요 · \(CapsuleText.span(from: DateOnly.today.startOfDay(), to: DateOnly(model.unlockDate).startOfDay())) 뒤")
+            Text("\(model.isToOther ? "그날이 되면 받는 사람에게 알려 드려요" : "그날이 되면 알림으로 알려 드려요") · \(CapsuleText.span(from: DateOnly.today.startOfDay(), to: DateOnly(model.unlockDate).startOfDay())) 뒤")
                 .font(.egBody(12))
                 .foregroundStyle(Color.EG.textSecondary)
         }
@@ -343,7 +485,8 @@ struct TimeCapsuleCreateView: View {
                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                 }
             }
-            Text("그 근처에서 앱을 열면 열려요. 백그라운드 위치는 쓰지 않아요.")
+            Text(model.isToOther ? "받는 사람이 그 근처에서 앱을 열면 열려요. 백그라운드 위치는 쓰지 않아요."
+                 : "그 근처에서 앱을 열면 열려요. 백그라운드 위치는 쓰지 않아요.")
                 .font(.egBody(12))
                 .foregroundStyle(Color.EG.textSecondary)
                 .lineSpacing(3)
@@ -369,7 +512,8 @@ struct TimeCapsuleCreateView: View {
             } label: {
                 HStack(spacing: 8) {
                     if model.isSubmitting { ProgressView().tint(Color(hex: "#3B2A1E")) }
-                    Text(model.isSubmitting ? "묻는 중…" : "봉인하고 묻기")
+                    Text(model.isSubmitting ? (model.isToOther ? "보내는 중…" : "묻는 중…")
+                         : (model.isToOther ? "봉인하고 보내기" : "봉인하고 묻기"))
                 }
                 .font(.egDisplay(20))
                 .foregroundStyle(Color(hex: "#3B2A1E"))
@@ -394,7 +538,10 @@ struct TimeCapsuleCreateView: View {
     }
 
     private var statusText: String {
-        guard model.isSubmitting else { return "봉인하면 열릴 때까지 내용을 볼 수 없어요" }
+        guard model.isSubmitting else {
+            return model.isToOther ? "봉인하면 받는 사람이 열 때까지 나도 내용을 볼 수 없어요"
+                : "봉인하면 열릴 때까지 내용을 볼 수 없어요"
+        }
         switch model.upload.phase {
         case .preparing, .uploading:
             return "사진 \(model.upload.total)장 올리는 중 · \(Int((model.upload.progress * 100).rounded()))%"

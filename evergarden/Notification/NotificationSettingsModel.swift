@@ -74,6 +74,8 @@ extension NotificationKind {
         switch self {
         case .collabInvite: "공동 편집 초대"
         case .capsuleUnlock: "타임캡슐 열림"
+        case .capsuleReceived: "타임캡슐 도착"
+        case .capsuleOpened: "보낸 타임캡슐 열림"
         case .warning: "이용 제재 안내"
         case .unknown(let raw): raw
         }
@@ -83,6 +85,8 @@ extension NotificationKind {
         switch self {
         case .collabInvite: "다른 사람이 아카이브를 함께 꾸미자고 초대하면 알려드려요."
         case .capsuleUnlock: "정해둔 날짜가 되거나 지정한 장소 근처에 가면 알려드려요."
+        case .capsuleReceived: "다른 사람이 나에게 타임캡슐을 보내면 알려드려요."
+        case .capsuleOpened: "내가 보낸 타임캡슐을 받은 사람이 열면 알려드려요."
         case .warning: "경고·차단 같은 계정 관련 안내예요."
         case .unknown: ""
         }

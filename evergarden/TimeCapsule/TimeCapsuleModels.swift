@@ -8,6 +8,9 @@
 //  - 봉인(SEALED) → 조건 충족(UNLOCKABLE) → 열어봄(OPENED)
 //    날짜 조건은 서버가 매일 바꾸고, 위치 조건은 앱이 현재 위치를 알려 줘야 바뀌어요(ADR-026)
 //  - 목록에는 글 · 사진이 오지 않아요. 열리는 조건(날짜 · 장소 이름)만 와요
+//  - 나 또는 다른 사람 한 명에게 보낼 수 있어요. 다른 사람과 주고받은 캡슐만 sender · recipient가 있어요
+//    받는 사람만 열 수 있고, 보낸 사람은 받는 사람이 연 뒤에야 내용을 봐요
+//    지우면 내 목록에서만 빠져요 (둘 다 지우면 서버에서 사라져요)
 //
 import Foundation
 
@@ -36,6 +39,10 @@ nonisolated struct TimeCapsuleSummary: Decodable, Hashable, Sendable, Identifiab
     let unlockDate: DateOnly?
     /// 위치 조건일 때만 (이름을 안 정했으면 nil)
     let placeName: String?
+    /// 보낸 사람 — 나에게 쓴 캡슐이면 nil
+    let sender: PostAuthor?
+    /// 받는 사람 — 나에게 쓴 캡슐이면 nil
+    let recipient: PostAuthor?
 
     var id: Int64 { capsuleId }
 }
@@ -49,6 +56,11 @@ nonisolated extension APIRequest where Payload == [TimeCapsuleSummary], Meta == 
     /// 열어본 캡슐만, 최근에 연 순 (TC-06)
     static func openedTimeCapsules(cursor: String?, size: Int = PageSize.default) -> Self {
         .get("/time-capsules/opened", query: .cursor(cursor, size: size))
+    }
+
+    /// 내가 다른 사람에게 보낸 캡슐, 최신순 — 나에게 쓴 것 · 내가 지운 것은 빠져요
+    static func sentTimeCapsules(cursor: String?, size: Int = PageSize.default) -> Self {
+        .get("/time-capsules/sent", query: .cursor(cursor, size: size))
     }
 }
 
@@ -75,6 +87,8 @@ nonisolated struct TimeCapsuleDetail: Decodable, Hashable, Sendable, Identifiabl
     let openedAt: Date?
     let unlockDate: DateOnly?
     let placeName: String?
+    let sender: PostAuthor?
+    let recipient: PostAuthor?
     let unlockCondition: UnlockCondition
     /// 열어본 뒤에만
     let content: String?
@@ -86,7 +100,7 @@ nonisolated struct TimeCapsuleDetail: Decodable, Hashable, Sendable, Identifiabl
     var summary: TimeCapsuleSummary {
         TimeCapsuleSummary(capsuleId: capsuleId, title: title, status: status, unlockType: unlockType,
                            thumbnailUrl: thumbnailUrl, createdAt: createdAt, openedAt: openedAt,
-                           unlockDate: unlockDate, placeName: placeName)
+                           unlockDate: unlockDate, placeName: placeName, sender: sender, recipient: recipient)
     }
 }
 
@@ -110,6 +124,8 @@ nonisolated struct TimeCapsuleCreateRequest: Encodable, Sendable {
     var placeName: String? = nil
     /// 올리기를 마친(READY) 사진
     var mediaIds: [Int64] = []
+    /// 받는 사람 — 비우면 나에게. 활성 회원이 아니면 404 USER_NOT_FOUND
+    var recipientUserId: Int64? = nil
 }
 
 nonisolated extension APIRequest where Payload == TimeCapsuleDetail, Meta == EmptyMeta {
@@ -137,10 +153,35 @@ nonisolated extension APIRequest where Payload == [TimeCapsuleSummary], Meta == 
 }
 
 nonisolated extension APIRequest where Payload == EmptyData?, Meta == EmptyMeta {
-    /// 삭제 — 봉인 중이어도 지울 수 있어요. 담긴 사진은 지우지 않아요 (TC-07)
+    /// 내 목록에서 지우기 — 봉인 중이어도 지울 수 있어요. 담긴 사진은 지우지 않아요 (TC-07)
+    /// 받는 사람 · 보낸 사람이 각자 자기 목록에서만 지워요
     static func deleteTimeCapsule(id: Int64) -> Self {
         .delete("/time-capsules/\(id)")
     }
+}
+
+// MARK: - 역할
+
+/// 이 캡슐에서 나는 누구인지
+nonisolated enum CapsuleRole: Sendable {
+    /// 나에게 쓴 캡슐
+    case toSelf
+    /// 다른 사람이 나에게 보낸 캡슐
+    case received
+    /// 내가 다른 사람에게 보낸 캡슐 — 열 수 없고, 받는 사람이 열기 전엔 내용도 못 봐요
+    case sent
+}
+
+nonisolated extension TimeCapsuleSummary {
+    /// 내 사용자 id를 모르면(프로필을 아직 못 받았으면) 받은 쪽으로 봐요 — 보낸 캡슐은 '보낸 캡슐' 탭에서만 와요
+    func role(myUserId: Int64?) -> CapsuleRole {
+        guard let sender, let recipient, sender.userId != recipient.userId else { return .toSelf }
+        return sender.userId == myUserId ? .sent : .received
+    }
+}
+
+nonisolated extension TimeCapsuleDetail {
+    func role(myUserId: Int64?) -> CapsuleRole { summary.role(myUserId: myUserId) }
 }
 
 // MARK: - 표시
@@ -199,8 +240,8 @@ nonisolated enum CapsuleText {
         return "하루"
     }
 
-    /// 편지 끝 서명 — "2025년 가을의 나"
-    static func signature(_ date: Date) -> String {
+    /// 편지 끝 서명 — 내가 쓴 편지면 "2025년 가을의 나", 받은 편지면 "2025년 가을, 바다정원사"
+    static func signature(_ date: Date, from nickname: String? = nil) -> String {
         let parts = Calendar.current.dateComponents([.year, .month], from: date)
         let season = switch parts.month ?? 1 {
         case 3...5: "봄"
@@ -208,6 +249,7 @@ nonisolated enum CapsuleText {
         case 9...11: "가을"
         default: "겨울"
         }
+        if let nickname { return "\(parts.year ?? 0)년 \(season), \(nickname)" }
         return "\(parts.year ?? 0)년 \(season)의 나"
     }
 
