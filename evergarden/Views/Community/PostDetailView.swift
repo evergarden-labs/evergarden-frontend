@@ -8,8 +8,8 @@
 //  원본이 지워진 공유는 점선 '삭제된 …예요' 카드로 바뀌고 글은 그대로 보여요
 //  그 아래 댓글 · 답글, 맨 아래 입력창 (PostCommentsView)
 //
-//  남의 글이면 공유 카드에 '내 일정으로 가져오기' · '이 틀로 만들기' → 시트 (ShareImportSheets)
-//  가져오면 만든 일정 · 아카이브를 바로 열어요. 서버가 남의 원본 상세를 주지 않아서 카드 요약까지만 보여요
+//  공유 카드를 누르면 미리보기(SharedCourseView · SharedArchiveView), 남의 글이면 카드 아래에
+//  '내 일정으로 가져오기' · '이 틀로 만들기' → 시트 (ShareImportSheets). 가져오면 만든 일정 · 아카이브를 바로 열어요
 //
 //  신고 · 작성자 프로필(6단계)은 다음 단계에서 붙여요.
 //
@@ -32,6 +32,8 @@ struct PostDetailView: View {
     @State private var askDelete = false
     @State private var showCourseImport = false
     @State private var showArchiveImport = false
+    @State private var showCoursePreview = false
+    @State private var showArchivePreview = false
     /// 가져와서 만든 것 — 시트가 닫힌 뒤 열어요
     @State private var importedTrip: TripDetail?
     @State private var importedArchive: ArchiveDetail?
@@ -116,6 +118,18 @@ struct PostDetailView: View {
                 ArchiveImportSheet(postId: model.postId, archive: archive,
                                    onDone: { archive in openImported { importedArchive = archive } },
                                    onSourceGone: { Task { await model.load() } })
+            }
+        }
+        .navigationDestination(isPresented: $showCoursePreview) {
+            if let detail = model.detail, let course = detail.sharedCourse {
+                SharedCourseView(postId: model.postId, course: course, authorName: detail.author.nickname,
+                                 canImport: !isMine, onGone: { Task { await model.load() } })
+            }
+        }
+        .navigationDestination(isPresented: $showArchivePreview) {
+            if let detail = model.detail, let archive = detail.sharedArchive {
+                SharedArchiveView(postId: model.postId, archive: archive, authorName: detail.author.nickname,
+                                  canImport: !isMine, onGone: { Task { await model.load() } })
             }
         }
         .navigationDestination(item: $importedTrip) { trip in
@@ -344,6 +358,7 @@ struct PostDetailView: View {
             if post.shareType.includesCourse {
                 if let course = post.sharedCourse, !post.isCourseDeleted {
                     SharedCourseCard(course: course, regionText: courseRegionText(course),
+                                     onOpen: { showCoursePreview = true },
                                      onImport: isMine ? nil : { showCourseImport = true })
                 } else {
                     DeletedShareCard(title: "삭제된 여행 코스예요",
@@ -353,6 +368,7 @@ struct PostDetailView: View {
             if post.shareType.includesArchive {
                 if let archive = post.sharedArchive, !post.isArchiveDeleted {
                     SharedArchiveCard(archive: archive,
+                                      onOpen: { showArchivePreview = true },
                                       onImport: isMine ? nil : { showArchiveImport = true })
                 } else {
                     DeletedShareCard(title: "삭제된 아카이브예요",
@@ -423,15 +439,23 @@ private struct LikeButton: View {
 
 // MARK: - 공유 카드
 
-/// 코스 카드 — 남의 글이면 아래에 '내 일정으로 가져오기'
+/// 코스 카드 — 누르면 미리보기, 남의 글이면 아래에 '내 일정으로 가져오기'
 private struct SharedCourseCard: View {
     let course: SharedCourseSummary
     let regionText: String?
+    let onOpen: () -> Void
     var onImport: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 10) {
-            summary
+            Button(action: onOpen) {
+                summary
+                    .padding(.trailing, 18)
+                    .overlay(alignment: .trailing) { ShareOpenChevron() }
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(.plain)
+                .accessibilityHint("코스 미리보기")
             if let onImport {
                 Button("내 일정으로 가져오기", systemImage: "square.and.arrow.down", action: onImport)
                     .buttonStyle(.eg(.primary, size: .small, fullWidth: true))
@@ -464,14 +488,22 @@ private struct SharedCourseCard: View {
     }
 }
 
-/// 아카이브 카드 — 남의 글이면 아래에 '이 틀로 내 아카이브 만들기'
+/// 아카이브 카드 — 누르면 미리보기, 남의 글이면 아래에 '이 틀로 내 아카이브 만들기'
 private struct SharedArchiveCard: View {
     let archive: SharedArchiveSummary
+    let onOpen: () -> Void
     var onImport: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 10) {
-            summary
+            Button(action: onOpen) {
+                summary
+                    .padding(.trailing, 18)
+                    .overlay(alignment: .trailing) { ShareOpenChevron() }
+                    .contentShape(Rectangle())
+            }
+                .buttonStyle(.plain)
+                .accessibilityHint("아카이브 미리보기")
             if let onImport {
                 Button("이 틀로 내 아카이브 만들기", systemImage: "square.on.square", action: onImport)
                     .buttonStyle(.eg(.secondary, size: .small, fullWidth: true))
@@ -500,6 +532,16 @@ private struct SharedArchiveCard: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// 카드 오른쪽 '보기' 화살표
+private struct ShareOpenChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Color.EG.lineDashed)
+            .accessibilityHidden(true)
     }
 }
 

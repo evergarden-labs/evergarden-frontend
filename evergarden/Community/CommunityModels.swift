@@ -335,3 +335,37 @@ nonisolated extension APIRequest where Payload == ArchiveDetail, Meta == EmptyMe
         .post("/posts/\(postId)/archive/import", body: body)
     }
 }
+
+// MARK: - 공유한 코스 · 아카이브 미리보기 (COMM-03)
+
+/// 게시물에 공유된 아카이브를 남이 보는 모양 — 보는 사람 역할 · 참여자는 없고, 사진의 촬영 위치는 서버가 빼서 줘요
+nonisolated struct SharedArchivePreview: Decodable, Hashable, Sendable {
+    let archiveId: Int64
+    let title: String
+    let theme: ArchiveTheme
+    let designKey: String
+    let coverImageUrl: URL?
+    let startDate: DateOnly?
+    let endDate: DateOnly?
+    let itemCount: Int
+    /// sortOrder 오름차순
+    let items: [ArchiveItem]
+    /// zOrder 오름차순
+    let decorations: [ArchiveDecoration]
+}
+
+nonisolated extension APIRequest where Payload == TripDetail, Meta == EmptyMeta {
+    /// 공유된 코스 미리보기 — 일정 소유자가 아니어도 게시물을 거치면 볼 수 있어요
+    /// 404 POST_NOT_FOUND · TRIP_NOT_FOUND(원본이 지워짐)
+    static func sharedCourse(postId: Int64) -> Self {
+        .get("/posts/\(postId)/course")
+    }
+}
+
+nonisolated extension APIRequest where Payload == SharedArchivePreview, Meta == EmptyMeta {
+    /// 공유된 아카이브 미리보기 — 참여자가 아니어도 게시물을 거치면 볼 수 있어요
+    /// 404 POST_NOT_FOUND · ARCHIVE_NOT_FOUND(원본이 지워짐)
+    static func sharedArchive(postId: Int64) -> Self {
+        .get("/posts/\(postId)/archive")
+    }
+}

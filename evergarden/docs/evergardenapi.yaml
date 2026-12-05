@@ -1170,6 +1170,39 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /posts/{postId}/course:
+    get:
+      tags: [커뮤니티]
+      operationId: getSharedCourse
+      summary: 공유된 코스 미리보기
+      x-user-stories: [COMM-03]
+      description: |
+        게시물에 공유된 코스를 **읽기 전용으로** 봅니다 — 가져오기(PLAN-12) 전에
+        일차별 장소 · 순서 · 메모를 미리 보는 용도입니다.
+
+        일정 소유자가 아니어도 볼 수 있습니다. 작성자가 커뮤니티에 공개했기 때문이며,
+        그래서 **게시물을 거쳐서만** 열립니다 — 게시물이 지워지면 함께 닫힙니다.
+        (`GET /trips/{tripId}`는 여전히 소유자만 볼 수 있습니다.)
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: 원본 일정 상세
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/TripDetail' }
+                  meta: { type: 'null' }
+        '404':
+          description: |
+            `POST_NOT_FOUND` — 게시물이 없거나 삭제됨
+            `TRIP_NOT_FOUND` — 게시물에 공유된 코스가 없거나 원본이 삭제됨(ADR-002)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /posts/{postId}/course/import:
     post:
       tags: [플래너]
@@ -2766,6 +2799,39 @@ paths:
         '404':
           description: |
             `ARCHIVE_NOT_FOUND`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /posts/{postId}/archive:
+    get:
+      tags: [커뮤니티]
+      operationId: getSharedArchive
+      summary: 공유된 아카이브 미리보기
+      x-user-stories: [COMM-03]
+      description: |
+        게시물에 공유된 아카이브를 **읽기 전용으로** 봅니다 — 사진 · 영상 · 캡션 · 스티커까지
+        작성자가 꾸민 그대로입니다. 틀 가져오기(ARCH-16)는 이 중 틀만 복사합니다.
+
+        참여자가 아니어도 볼 수 있습니다. 작성자가 커뮤니티에 공개했기 때문이며,
+        그래서 **게시물을 거쳐서만** 열립니다 — 게시물이 지워지면 함께 닫힙니다.
+        (`GET /archives/{archiveId}`는 여전히 참여자만 볼 수 있습니다.)
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: 원본 아카이브 미리보기
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/SharedArchivePreview' }
+                  meta: { type: 'null' }
+        '404':
+          description: |
+            `POST_NOT_FOUND` — 게시물이 없거나 삭제됨
+            `ARCHIVE_NOT_FOUND` — 게시물에 공유된 아카이브가 없거나 원본이 삭제됨(ADR-002)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -5886,6 +5952,49 @@ components:
               type: array
               description: 붙인 스티커·깃발 목록(ADR-072). `zOrder` 오름차순으로 정렬되어 있습니다
               items: { $ref: '#/components/schemas/ArchiveDecoration' }
+
+    SharedArchivePreview:
+      type: object
+      description: |
+        게시물에 공유된 아카이브를 남이 보는 모양(COMM-03). `ArchiveDetail`에서 보는 사람과
+        상관있는 값(`myRole`)과 작성자 쪽 사정(`collaborators` · `collaborationStatus` ·
+        `linkedTripId`)을 뺐습니다. 공개된 사진이어도 **촬영 위치(`media.lat` · `media.lng`)는
+        항상 `null`**로 내보냅니다 — 찍은 곳의 정확한 좌표까지 공개하지 않으려는 것입니다
+      required: [archiveId, title, theme, designKey, itemCount, items, decorations]
+      properties:
+        archiveId: { type: integer, format: int64 }
+        title: { type: string }
+        theme: { $ref: '#/components/schemas/ArchiveTheme' }
+        designKey:
+          type: string
+          description: 앱에 내장된 디자인 그림의 키(ADR-071)
+        coverImageUrl:
+          type: [string, 'null']
+          format: uri
+        startDate:
+          type: [string, 'null']
+          format: date
+        endDate:
+          type: [string, 'null']
+          format: date
+        itemCount: { type: integer }
+        items:
+          type: array
+          description: '`sortOrder` 오름차순으로 정렬되어 있습니다'
+          items: { $ref: '#/components/schemas/ArchiveItem' }
+        layoutTemplate:
+          type: [array, 'null']
+          description: 원본도 가져온 아카이브면 빈 자리 안내(ADR-057). 아니면 `null`
+          items:
+            type: object
+            required: [sortOrder, layout]
+            properties:
+              sortOrder: { type: integer, minimum: 1 }
+              layout: { $ref: '#/components/schemas/ArchiveLayout' }
+        decorations:
+          type: array
+          description: '`zOrder` 오름차순으로 정렬되어 있습니다'
+          items: { $ref: '#/components/schemas/ArchiveDecoration' }
 
     ArchiveItemsAddRequest:
       type: object
