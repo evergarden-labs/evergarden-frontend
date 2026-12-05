@@ -4,12 +4,12 @@
 //
 //  게시물 상세 아래 댓글 (디자인 캔버스 'PostDetail' 댓글 부분)
 //  - 머리: 점선 구분 → '댓글' + 개수 배지
-//  - 댓글 카드: 사진 · 닉네임 · (글쓴이면 '작성자') · 시간 · 수정됨 → 본문 → 답글 달기 · (내 것) 수정 · 삭제
+//  - 댓글 카드: 사진 · 닉네임 · (글쓴이면 '작성자') · 시간 · 수정됨 → 본문 → 답글 달기 · (내 것) 수정 · 삭제 · (남의 것) 신고
 //    내 댓글은 연두 카드. 지운 댓글은 점선 '삭제된 댓글이에요'
 //  - 답글: 왼쪽 세로줄로 들여 쓴 작은 카드. 안 보인 답글이 있으면 '답글 N개 더 보기'
 //  - 아래 입력창: 답글 · 고치기 중이면 위에 띠 (× 로 취소)
 //
-//  남의 댓글 '신고'는 6단계에서 붙여요.
+//  - 사진 · 닉네임을 누르면 그 사람 프로필(AuthorProfileView)
 //
 import SwiftUI
 
@@ -22,6 +22,10 @@ struct PostCommentsSection: View {
     let onDelete: (CommentThreadModel.DeleteTarget) -> Void
     /// 답글 달기 · 고치기를 누르면 입력창에 커서를 줘요
     let onCompose: () -> Void
+    /// 남의 댓글 · 답글 '신고'
+    let onReport: (ReportTarget) -> Void
+    /// 사진 · 이름을 누르면 그 사람 프로필
+    let onOpenAuthor: (PostAuthor) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -127,8 +131,9 @@ struct PostCommentsSection: View {
         let mine = comment.author.userId == myUserId
         let replying = thread.compose == .reply(commentId: comment.id, to: comment.author.nickname)
         return HStack(alignment: .top, spacing: 10) {
-            MyProfileImage(url: comment.author.profileImageUrl, size: 40, lineWidth: 2)
-                .accessibilityHidden(true)
+            authorButton(comment.author) {
+                MyProfileImage(url: comment.author.profileImageUrl, size: 40, lineWidth: 2)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 nameRow(comment.author, createdAt: comment.createdAt, edited: comment.isEdited, small: false)
                 Text(comment.content ?? "")
@@ -151,6 +156,11 @@ struct PostCommentsSection: View {
                         }
                         actionButton("삭제", color: Color.EG.errorEmphasis) {
                             onDelete(.comment(commentId: comment.id, hasReplies: comment.replyCount > 0))
+                        }
+                    } else {
+                        actionButton("신고", color: Color.EG.textSecondary) {
+                            onReport(.comment(id: comment.id, author: comment.author.nickname,
+                                              excerpt: comment.content ?? ""))
                         }
                     }
                 }
@@ -183,8 +193,9 @@ struct PostCommentsSection: View {
     private func replyCard(_ reply: PostReply) -> some View {
         let mine = reply.author.userId == myUserId
         return HStack(alignment: .top, spacing: 8) {
-            MyProfileImage(url: reply.author.profileImageUrl, size: 32, lineWidth: 2)
-                .accessibilityHidden(true)
+            authorButton(reply.author) {
+                MyProfileImage(url: reply.author.profileImageUrl, size: 32, lineWidth: 2)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 nameRow(reply.author, createdAt: reply.createdAt, edited: reply.isEdited, small: true)
                 Text(reply.content ?? "")
@@ -194,8 +205,8 @@ struct PostCommentsSection: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if mine {
-                    HStack(spacing: 2) {
+                HStack(spacing: 2) {
+                    if mine {
                         actionButton("수정", color: Color.EG.textSecondary, height: 28) {
                             thread.startEdit(reply)
                             onCompose()
@@ -203,9 +214,14 @@ struct PostCommentsSection: View {
                         actionButton("삭제", color: Color.EG.errorEmphasis, height: 28) {
                             onDelete(.reply(commentId: reply.parentCommentId, replyId: reply.id))
                         }
+                    } else {
+                        actionButton("신고", color: Color.EG.textSecondary, height: 28) {
+                            onReport(.reply(id: reply.id, author: reply.author.nickname,
+                                            excerpt: reply.content ?? ""))
+                        }
                     }
-                    .padding(.leading, -8)
                 }
+                .padding(.leading, -8)
             }
         }
         .padding(.horizontal, 12)
@@ -222,12 +238,23 @@ struct PostCommentsSection: View {
         }
     }
 
+    /// 사진을 누르면 그 사람 프로필
+    private func authorButton(_ author: PostAuthor, @ViewBuilder label: () -> some View) -> some View {
+        Button { onOpenAuthor(author) } label: { label() }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(author.nickname) 프로필")
+    }
+
     private func nameRow(_ author: PostAuthor, createdAt: Date, edited: Bool, small: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(author.nickname)
-                .font(.egBody(small ? 13 : 14, .bold))
-                .foregroundStyle(Color.EG.textBody)
-                .lineLimit(1)
+            Button { onOpenAuthor(author) } label: {
+                Text(author.nickname)
+                    .font(.egBody(small ? 13 : 14, .bold))
+                    .foregroundStyle(Color.EG.textBody)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("프로필 보기")
             if author.userId == postAuthorId {
                 Text("작성자")
                     .font(.egBody(small ? 10 : 11, .bold))

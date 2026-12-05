@@ -3,7 +3,7 @@
 //  evergarden
 //
 //  게시물 상세 (COMM-03 · COMM-17) — 디자인 캔버스 'PostDetail'
-//  위: 뒤로 · 게시물 · 더보기(내 글이면 수정 · 삭제)
+//  위: 뒤로 · 게시물 · 더보기(내 글이면 수정 · 삭제, 남의 글이면 신고)
 //  본문: 글쓴이 · 지역 · 시간 → 사진 → 한마디 → 좋아요 · 댓글 수 → 공유한 코스 · 아카이브 카드
 //  원본이 지워진 공유는 점선 '삭제된 …예요' 카드로 바뀌고 글은 그대로 보여요
 //  그 아래 댓글 · 답글, 맨 아래 입력창 (PostCommentsView)
@@ -11,7 +11,8 @@
 //  공유 카드를 누르면 미리보기(SharedCourseView · SharedArchiveView), 남의 글이면 카드 아래에
 //  '내 일정으로 가져오기' · '이 틀로 만들기' → 시트 (ShareImportSheets). 가져오면 만든 일정 · 아카이브를 바로 열어요
 //
-//  신고 · 작성자 프로필(6단계)은 다음 단계에서 붙여요.
+//  글쓴이 줄 · 댓글 사진 · 닉네임을 누르면 작성자 프로필(AuthorProfileView),
+//  남의 글 · 댓글 · 답글은 신고 시트(ReportSheet)
 //
 import SwiftUI
 
@@ -20,6 +21,8 @@ struct PostDetailView: View {
     let onUpdate: (PostSummary) -> Void
     /// 지워졌으면 피드에서 빼요. 내가 지웠으면 byMe = true
     let onDelete: (_ postId: Int64, _ byMe: Bool) -> Void
+    /// 작성자 프로필에서 열었으면 글쓴이 줄을 눌러도 또 열지 않아요
+    let opensAuthor: Bool
 
     @State private var model: PostDetailModel
     @State private var thread: CommentThreadModel
@@ -37,17 +40,21 @@ struct PostDetailView: View {
     /// 가져와서 만든 것 — 시트가 닫힌 뒤 열어요
     @State private var importedTrip: TripDetail?
     @State private var importedArchive: ArchiveDetail?
+    @State private var reporting: ReportTarget?
+    @State private var openedAuthor: PostAuthor?
     @Environment(AppSession.self) private var appSession
     @Environment(\.dismiss) private var dismiss
     private var catalog: RegionCatalog { .shared }
 
     init(post: PostSummary,
+         opensAuthor: Bool = true,
          onUpdate: @escaping (PostSummary) -> Void = { _ in },
          onDelete: @escaping (_ postId: Int64, _ byMe: Bool) -> Void = { _, _ in }) {
         _model = State(initialValue: PostDetailModel(preview: post))
         _thread = State(initialValue: CommentThreadModel(postId: post.postId))
         self.onUpdate = onUpdate
         self.onDelete = onDelete
+        self.opensAuthor = opensAuthor
     }
 
     private var isMine: Bool {
@@ -132,6 +139,14 @@ struct PostDetailView: View {
                                   canImport: !isMine, onGone: { Task { await model.load() } })
             }
         }
+        .egSheet(item: $reporting, title: \.title) { target in
+            ReportSheet(target: target) {
+                toast = EGToast("신고했어요. 운영자가 검토할게요")
+            }
+        }
+        .navigationDestination(item: $openedAuthor) { author in
+            AuthorProfileView(userId: author.userId)
+        }
         .navigationDestination(item: $importedTrip) { trip in
             TripDetailView(model: TripDetailModel(loaded: trip))
         }
@@ -170,11 +185,16 @@ struct PostDetailView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
 
-            // 남의 글 '신고'는 6단계에서 붙여요. 그때까진 자리만 맞춰 둬요
-            if isMine, model.phase == .loaded {
+            if model.phase == .loaded, let detail = model.detail {
                 Menu {
-                    Button("수정", systemImage: "pencil") { showEdit = true }
-                    Button("삭제", systemImage: "trash", role: .destructive) { askDelete = true }
+                    if isMine {
+                        Button("수정", systemImage: "pencil") { showEdit = true }
+                        Button("삭제", systemImage: "trash", role: .destructive) { askDelete = true }
+                    } else {
+                        Button("신고", systemImage: "exclamationmark.bubble") {
+                            reporting = .post(id: detail.postId, author: detail.author.nickname, excerpt: detail.content)
+                        }
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 19, weight: .bold))
@@ -257,7 +277,9 @@ struct PostDetailView: View {
                             postAuthorId: post.author.userId,
                             myUserId: appSession.profile?.userId,
                             onDelete: { deleteTarget = $0; askDeleteComment = true },
-                            onCompose: { composerFocused = true })
+                            onCompose: { composerFocused = true },
+                            onReport: { reporting = $0 },
+                            onOpenAuthor: { openedAuthor = $0 })
     }
 
     private var deleteTitle: String {
@@ -274,7 +296,20 @@ struct PostDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func authorRow(_ author: PostAuthor, regions: [RegionSummary], createdAt: Date) -> some View {
+        if opensAuthor {
+            Button { openedAuthor = author } label: {
+                authorRowLabel(author, regions: regions, createdAt: createdAt)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("프로필 보기")
+        } else {
+            authorRowLabel(author, regions: regions, createdAt: createdAt)
+        }
+    }
+
+    private func authorRowLabel(_ author: PostAuthor, regions: [RegionSummary], createdAt: Date) -> some View {
         HStack(spacing: 10) {
             MyProfileImage(url: author.profileImageUrl, size: 40, lineWidth: 2)
                 .accessibilityHidden(true)

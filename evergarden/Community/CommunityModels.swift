@@ -369,3 +369,71 @@ nonisolated extension APIRequest where Payload == SharedArchivePreview, Meta == 
         .get("/posts/\(postId)/archive")
     }
 }
+
+// MARK: - 신고 (COMM-10 · COMM-18)
+
+/// 신고 사유 (ADR-046). 기타는 설명이 꼭 있어야 해요
+nonisolated enum ReportReason: String, Codable, CaseIterable, Identifiable, Sendable {
+    case obscene = "OBSCENE"
+    case abuse = "ABUSE"
+    case spam = "SPAM"
+    case falseInfo = "FALSE_INFO"
+    case etc = "ETC"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .obscene: "음란하거나 선정적이에요"
+        case .abuse: "욕설·비방이 있어요"
+        case .spam: "스팸·광고예요"
+        case .falseInfo: "거짓 정보예요"
+        case .etc: "기타"
+        }
+    }
+}
+
+nonisolated struct ReportBody: Encodable, Sendable {
+    let reason: ReportReason
+    /// 기타면 필수, 200자까지
+    let detail: String?
+}
+
+/// 접수 결과 — 바로 조치되지 않고 운영자가 검토해요
+nonisolated struct ReportResult: Decodable, Sendable {
+    let reportId: Int64
+    let status: String
+}
+
+nonisolated extension APIRequest where Payload == ReportResult, Meta == EmptyMeta {
+    /// 게시물 신고. 404 POST_NOT_FOUND · 409 ALREADY_REPORTED
+    static func reportPost(id: Int64, _ body: ReportBody) -> Self {
+        .post("/posts/\(id)/reports", body: body)
+    }
+
+    /// 댓글 신고. 404 COMMENT_NOT_FOUND · 409 ALREADY_REPORTED
+    static func reportComment(id: Int64, _ body: ReportBody) -> Self {
+        .post("/comments/\(id)/reports", body: body)
+    }
+
+    /// 답글 신고. 404 COMMENT_NOT_FOUND · 409 ALREADY_REPORTED
+    static func reportReply(id: Int64, _ body: ReportBody) -> Self {
+        .post("/replies/\(id)/reports", body: body)
+    }
+}
+
+// MARK: - 작성자 프로필 (COMM-20)
+
+nonisolated extension APIRequest where Payload == PublicProfile, Meta == EmptyMeta {
+    /// 닉네임 · 사진 · 공개 게시물 수. 탈퇴 · 차단 회원은 404 USER_NOT_FOUND
+    static func userProfile(id: Int64) -> Self {
+        .get("/users/\(id)")
+    }
+}
+
+nonisolated extension APIRequest where Payload == [PostSummary], Meta == PageMeta {
+    /// 그 사람이 올린 게시물, 최신순
+    static func userPosts(id: Int64, page: Int, size: Int = PageSize.default) -> Self {
+        .get("/users/\(id)/posts", query: .page(page, size: size))
+    }
+}
