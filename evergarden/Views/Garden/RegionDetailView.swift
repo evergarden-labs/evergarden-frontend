@@ -4,7 +4,8 @@
 //
 //  여행 지도 → 지역 상세 (MAP-03)
 //  - 위: 뒤로 · 지역 이름 · 인증 n회 · 마지막 인증일
-//  - 이 지역 식물 카드: 가졌으면 그림 · n단계 · 다음에 자랄 날, 아직이면 실루엣 '?' · '여기서 인증하면 얻어요'
+//  - 이 지역 식물 카드: 가졌으면 그림 · 단계 막대 · 다음에 자랄 날(다 자랐으면 그렇다고),
+//    아직이면 실루엣 '?' · '○○에서 방문 인증을 하면 정원에 심어져요', 식물이 없는 지역이면 그 안내
 //  - 둘러볼 곳: 분류 칩(전체 · 관광지 · 음식점 · 숙박 …, 처음엔 관광지)은 내려도 위에 붙어 있고,
 //    장소 한 줄을 누르면 장소 상세, 아래로 내리면 다음 쪽
 //  - '+ 추가' · 장소 상세 '일정에 담기' → 여행 · 날짜를 골라 담는 시트(AddToTripSheet)
@@ -52,9 +53,10 @@ struct RegionDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         .egHidesTabBar()
         .task {
-            await catalog.loadIfNeeded()
+            async let names: Void = catalog.loadIfNeeded()
+            await model.load()
+            await names
         }
-        .task { await model.load() }
         .navigationDestination(item: $openedPlace) { place in
             PlaceDetailView(placeId: place.placeId, summary: place, allowsAddToTrip: true)
         }
