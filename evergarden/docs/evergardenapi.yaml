@@ -1830,6 +1830,12 @@ paths:
 
         해제 조건은 **날짜 또는 위치 중 하나만** 지정합니다.
         둘 다 보내거나 둘 다 비우면 `INVALID_UNLOCK_CONDITION`입니다.
+
+        **다른 사람에게 보낼 수 있습니다.** `recipientUserId`에 받는 사람을 넣으면 그 사람의 캡슐이 되고,
+        받는 사람에게 `CAPSULE_RECEIVED` 알림이 갑니다. 비우거나 내 id면 나에게 쓰는 캡슐입니다.
+        받는 사람은 `GET /users/search`로 찾습니다. 위치 조건은 받는 사람이 그 장소에 가야 열립니다.
+        보낸 사람은 `GET /time-capsules/sent`에서 제목 · 받는 사람 · 조건 · 상태를 보고,
+        내용은 받는 사람이 연 뒤에야 봅니다.
       requestBody:
         required: true
         content:
@@ -1855,6 +1861,7 @@ paths:
         '404':
           description: |
             `MEDIA_NOT_FOUND` — 담으려는 사진·영상이 없음
+            `USER_NOT_FOUND` — 받는 사람이 없거나 탈퇴 · 차단됨
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1865,8 +1872,10 @@ paths:
       summary: 타임캡슐 목록 조회
       x-user-stories: [TC-02]
       description: |
-        봉인된 것과 해제된 것을 **함께** 반환합니다. 각 항목의 `status`로 앱이 나눠 표시합니다.
-        열어본 것만 따로 보려면 `GET /time-capsules/opened`를 씁니다.
+        **내가 받은 캡슐**(나에게 쓴 것 포함)의 봉인된 것과 해제된 것을 **함께** 반환합니다.
+        각 항목의 `status`로 앱이 나눠 표시합니다.
+        열어본 것만 따로 보려면 `GET /time-capsules/opened`, 내가 보낸 것은 `GET /time-capsules/sent`를 씁니다.
+        내 목록에서 지운 캡슐은 빠집니다.
 
         커서 방식 페이지네이션입니다(ADR-011).
         내용은 포함하지 않습니다 — 목록에서 봉인된 캡슐의 내용이 새면 안 됩니다.
@@ -1893,8 +1902,37 @@ paths:
       summary: 해제 기록 조회
       x-user-stories: [TC-06]
       description: |
-        열어본 타임캡슐만 최근에 연 순서로 반환합니다.
+        내가 받은 캡슐 중 열어본 것만 최근에 연 순서로 반환합니다. 내 목록에서 지운 캡슐은 빠집니다.
         내용을 다시 보려면 항목을 골라 `GET /time-capsules/{capsuleId}`를 호출합니다.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 조회 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/TimeCapsuleSummary' }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+
+  /time-capsules/sent:
+    get:
+      tags: [타임캡슐]
+      operationId: listSentTimeCapsules
+      summary: 보낸 캡슐 목록 조회
+      description: |
+        내가 **다른 사람에게** 보낸 캡슐을 최신순으로 반환합니다. 커서 방식 페이지네이션입니다(ADR-011).
+
+        - 나에게 쓴 캡슐은 `GET /time-capsules`에 있으므로 여기엔 없습니다.
+        - 내가 이 목록에서 지운 캡슐은 빠집니다. 받는 사람이 지운 캡슐은 그대로 남습니다 —
+          받는 사람이 지웠는지는 보낸 사람에게 알리지 않습니다.
+        - 봉인 중에는 제목 · 받는 사람(`recipient`) · 조건 · 상태만 보입니다.
+          받는 사람이 열면(`OPENED`) `thumbnailUrl`이 채워지고, 상세에서 내용을 볼 수 있습니다.
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Size'
@@ -1924,6 +1962,9 @@ paths:
         `SEALED`·`UNLOCKABLE`이면 `content`와 `media`가 `null`·빈 배열입니다 —
         아직 열지 않은 캡슐의 내용이 여기서 새면 타임캡슐이 성립하지 않습니다.
         `OPENED`가 되면 내용이 함께 내려와, 열어본 캡슐을 다시 볼 때(TC-06) 이 오퍼레이션을 씁니다.
+
+        **받는 사람과 보낸 사람 모두 볼 수 있습니다.** 보낸 사람에게도 같은 규칙이 걸려,
+        받는 사람이 열기 전에는 내용이 `null`입니다. 내 목록에서 지운 캡슐은 `TIME_CAPSULE_NOT_FOUND`입니다.
       parameters:
         - $ref: '#/components/parameters/CapsuleId'
       responses:
@@ -1938,13 +1979,13 @@ paths:
                   meta: { type: 'null' }
         '403':
           description: |
-            `NOT_RESOURCE_OWNER` — 남의 타임캡슐
+            `NOT_RESOURCE_OWNER` — 받는 사람도 보낸 사람도 아님
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404':
           description: |
-            `TIME_CAPSULE_NOT_FOUND`
+            `TIME_CAPSULE_NOT_FOUND` — 없거나 내 목록에서 지운 캡슐
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1955,10 +1996,16 @@ paths:
       summary: 타임캡슐 삭제
       x-user-stories: [TC-07]
       description: |
-        타임캡슐을 삭제합니다. 본인 것만 걸린 데이터라 상태 전환이 아니라 **실제로 지웁니다**(ADR-007).
-        담긴 사진·영상(`media`)은 다른 곳에서도 쓸 수 있으므로 함께 지우지 않습니다.
+        타임캡슐을 **내 목록에서** 지웁니다.
+
+        - 받는 사람이 지우면 받는 사람 목록에서만 빠지고, 보낸 사람의 보낸 목록에는 남습니다.
+          원치 않는 캡슐을 받았을 때 이렇게 지웁니다.
+        - 보낸 사람이 지우면 보낸 목록에서만 빠지고, 받는 사람은 그대로 받아 볼 수 있습니다.
+        - 두 사람이 모두 지우면(나에게 쓴 캡슐은 지우는 즉시) **실제로 지웁니다**(ADR-007).
+          담긴 사진·영상(`media`)은 다른 곳에서도 쓸 수 있으므로 함께 지우지 않습니다.
 
         봉인 상태에서도 삭제할 수 있습니다 — 열어보지 않고 없애는 것도 사용자의 선택입니다.
+        이미 내 목록에서 지운 캡슐을 다시 지우면 `TIME_CAPSULE_NOT_FOUND`입니다.
       parameters:
         - $ref: '#/components/parameters/CapsuleId'
       responses:
@@ -1969,13 +2016,13 @@ paths:
               schema: { $ref: '#/components/schemas/EmptySuccess' }
         '403':
           description: |
-            `NOT_RESOURCE_OWNER`
+            `NOT_RESOURCE_OWNER` — 받는 사람도 보낸 사람도 아님
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404':
           description: |
-            `TIME_CAPSULE_NOT_FOUND`
+            `TIME_CAPSULE_NOT_FOUND` — 없거나 이미 내 목록에서 지운 캡슐
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -1992,6 +2039,10 @@ paths:
 
         아직 조건이 충족되지 않았으면 `CAPSULE_NOT_UNLOCKABLE`입니다.
         이미 연 캡슐은 이 오퍼레이션 대신 `GET /time-capsules/{capsuleId}`로 다시 봅니다.
+
+        **받는 사람만 열 수 있습니다** — 보낸 사람은 `NOT_RESOURCE_OWNER`입니다.
+        다른 사람이 보낸 캡슐을 열면 보낸 사람에게 `CAPSULE_OPENED` 알림이 갑니다
+        (보낸 사람이 이미 보낸 목록에서 지웠으면 보내지 않습니다).
       parameters:
         - $ref: '#/components/parameters/CapsuleId'
       responses:
@@ -2006,13 +2057,13 @@ paths:
                   meta: { type: 'null' }
         '403':
           description: |
-            `NOT_RESOURCE_OWNER`
+            `NOT_RESOURCE_OWNER` — 받는 사람이 아님(보낸 사람 포함)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '404':
           description: |
-            `TIME_CAPSULE_NOT_FOUND`
+            `TIME_CAPSULE_NOT_FOUND` — 없거나 내 목록에서 지운 캡슐
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -2033,6 +2084,7 @@ paths:
       description: |
         현재 위치를 보고해 위치 조건 캡슐이 열릴 수 있는지 판정합니다.
         조건을 만족한 캡슐은 `UNLOCKABLE`로 바뀌고 알림이 발송됩니다(NOTI-01).
+        판정 대상은 **내가 받은 캡슐**뿐이며, 내 목록에서 지운 캡슐은 판정하지 않습니다.
 
         **날짜 조건 캡슐에는 이 오퍼레이션이 필요 없습니다.**
         서버 배치가 매일 확인해 상태를 바꾸고 알림을 보냅니다.
@@ -4147,6 +4199,8 @@ paths:
         |---|---|---|
         | `COLLAB_INVITE` | NOTI-02 | 해당 아카이브 초대 화면 |
         | `CAPSULE_UNLOCK` | TC-04 | 해당 타임캡슐 |
+        | `CAPSULE_RECEIVED` | — | 받은 타임캡슐 |
+        | `CAPSULE_OPENED` | — | 보낸 타임캡슐 |
         | `WARNING` | NOTI-05 | 경고 사유 안내 |
 
         **차단은 알림으로 오지 않습니다.** 차단된 사용자는 로그인 자체가 막혀
@@ -5799,6 +5853,12 @@ components:
           type: array
           description: '업로드를 마쳐 `READY` 상태가 된 사진·영상의 식별자(ADR-023)'
           items: { type: integer, format: int64 }
+        recipientUserId:
+          type: [integer, 'null']
+          format: int64
+          description: |
+            받는 사람. 비우거나 내 id면 나에게 쓰는 캡슐입니다.
+            활성 회원이 아니면(없음 · 탈퇴 · 차단) `USER_NOT_FOUND`
 
     TimeCapsuleSummary:
       type: object
@@ -5826,6 +5886,18 @@ components:
           description: |
             `unlockType`이 `LOCATION`일 때만(이름을 정했을 때) 채워집니다.
             좌표·반경은 상세의 `unlockCondition`에만 있습니다
+        sender:
+          oneOf:
+            - $ref: '#/components/schemas/Author'
+            - type: 'null'
+          description: |
+            보낸 사람. 다른 사람과 주고받은 캡슐에만 채워지고, 나에게 쓴 캡슐은 `null`입니다.
+            받은 캡슐에서 답장할 때 앱이 이 사람을 받는 사람으로 미리 채웁니다
+        recipient:
+          oneOf:
+            - $ref: '#/components/schemas/Author'
+            - type: 'null'
+          description: 받는 사람. `sender`와 같이 나에게 쓴 캡슐은 `null`입니다
 
     TimeCapsuleDetail:
       allOf:
@@ -6369,10 +6441,12 @@ components:
 
     NotificationType:
       type: string
-      enum: [COLLAB_INVITE, CAPSULE_UNLOCK, WARNING]
+      enum: [COLLAB_INVITE, CAPSULE_UNLOCK, CAPSULE_RECEIVED, CAPSULE_OPENED, WARNING]
       description: |
         `COLLAB_INVITE` 공동 편집 초대(NOTI-02) · `CAPSULE_UNLOCK` 타임캡슐 해제(TC-04) ·
-        `WARNING` 경고(NOTI-05). **차단은 알림으로 오지 않습니다**(AUTH-06)
+        `CAPSULE_RECEIVED` 다른 사람이 보낸 타임캡슐 도착(받는 사람에게) ·
+        `CAPSULE_OPENED` 내가 보낸 타임캡슐을 받는 사람이 엶(보낸 사람에게) ·
+        `WARNING` 경고(NOTI-05). 경고만 끌 수 없습니다. **차단은 알림으로 오지 않습니다**(AUTH-06)
 
     Notification:
       type: object
