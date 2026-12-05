@@ -18,8 +18,8 @@ struct TimeCapsuleDetailView: View {
     let onChange: () -> Void
     /// '열어본 기록 보기'
     let showOpenedList: () -> Void
-    /// '답장 캡슐 묻기' — 이 캡슐 제목을 넘겨요
-    let writeReply: (String) -> Void
+    /// '답장 캡슐 묻기' — 이 캡슐 제목과 받을 사람(주고받은 상대, 나에게 쓴 캡슐이면 nil)을 넘겨요
+    let writeReply: (CapsuleReply) -> Void
 
     @State private var model: TimeCapsuleDetailModel
     @State private var askDelete = false
@@ -27,9 +27,10 @@ struct TimeCapsuleDetailView: View {
     @State private var viewerStart: Int64?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(AppSession.self) private var appSession
 
     init(capsuleId: Int64, onChange: @escaping () -> Void = {}, showOpenedList: @escaping () -> Void = {},
-         writeReply: @escaping (String) -> Void = { _ in }) {
+         writeReply: @escaping (CapsuleReply) -> Void = { _ in }) {
         _model = State(initialValue: TimeCapsuleDetailModel(capsuleId: capsuleId))
         self.onChange = onChange
         self.showOpenedList = showOpenedList
@@ -424,7 +425,7 @@ struct TimeCapsuleDetailView: View {
                 }
 
                 HStack(spacing: 10) {
-                    openedButton("답장 캡슐 묻기", fill: "#FFFAF2") { writeReply(detail.title) }
+                    openedButton("답장 캡슐 묻기", fill: "#FFFAF2") { writeReply(reply(to: detail)) }
                     openedButton("열어본 기록 보기", fill: "#F4A9A3") {
                         showOpenedList()
                         dismiss()
@@ -454,6 +455,16 @@ struct TimeCapsuleDetailView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    /// 받은 캡슐이면 보낸 사람에게, 보낸 캡슐이면 받은 사람에게, 나에게 쓴 캡슐이면 나에게
+    private func reply(to detail: TimeCapsuleDetail) -> CapsuleReply {
+        let to: PostAuthor? = switch detail.role(myUserId: appSession.profile?.userId) {
+        case .received: detail.sender
+        case .sent: detail.recipient
+        case .toSelf: nil
+        }
+        return CapsuleReply(title: detail.title, to: to)
     }
 
     /// "2025.11.29에 묻고 · 2026.11.29에 열었어요 · 1년 만"

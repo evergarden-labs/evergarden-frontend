@@ -15,8 +15,8 @@ import SwiftUI
 /// 타임캡슐 탭 안에서 갈 수 있는 화면
 enum TimeCapsuleRoute: Hashable {
     case detail(Int64)
-    /// 만들기 — 열어본 캡슐에서 답장으로 왔으면 그 캡슐 제목
-    case create(replyTo: String?)
+    /// 만들기 — 열어본 캡슐에서 답장으로 왔으면 그 캡슐 제목과 받을 사람
+    case create(replyTo: CapsuleReply?)
 }
 
 struct TimeCapsuleListView: View {
@@ -68,7 +68,7 @@ struct TimeCapsuleListView: View {
                     TimeCapsuleDetailView(capsuleId: id,
                                           onChange: { Task { await model.load() } },
                                           showOpenedList: { model.tab = .opened },
-                                          writeReply: { title in path.append(.create(replyTo: title)) })
+                                          writeReply: { reply in path.append(.create(replyTo: reply)) })
                     // 답장을 묻고 [상세 A, 만들기] → [상세 B]로 바뀌면 같은 자리라 화면이 A를 그대로 들고 있어요
                     .id(id)
                 case .create(let replyTo):
