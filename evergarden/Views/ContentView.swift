@@ -23,7 +23,7 @@ struct ContentView: View {
                     PlannerListView()
                         
                 case .timeCapsule:
-                    TimeCapsuleView()
+                    TimeCapsuleListView()
                     
                 case .community:
                     CommunityView()
