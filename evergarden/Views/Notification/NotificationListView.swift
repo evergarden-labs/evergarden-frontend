@@ -6,7 +6,7 @@
 //  마이페이지 오른쪽 위 종 버튼으로 들어와요. 최근 순, 안 읽은 알림은 진한 테두리 + 빨간 점
 //  누르면 읽음, 오른쪽 위 '모두 읽음' (NOTI-04)
 //  공동 편집 초대에는 수락 · 거절 (NOTI-02). 수락하면 그 아카이브로 들어가요
-//  눌러 이동: 아카이브 → 아카이브 화면 (수락한 초대만), 타임캡슐 → CAPSULE 탭, 경고 → 경고 안내 (NOTI-05)
+//  눌러 이동: 아카이브 → 아카이브 화면 (수락한 초대만), 타임캡슐 → 그 캡슐 상세(CAPSULE 탭), 경고 → 경고 안내 (NOTI-05)
 //
 import SwiftUI
 
@@ -18,6 +18,7 @@ struct NotificationListView: View {
     /// 경고 안내로 띄울 알림
     @State private var warning: AppNotification?
     @Environment(\.selectTab) private var selectTab
+    @Environment(CapsuleUnlockWatcher.self) private var capsuleWatcher
     @Environment(\.dismiss) private var dismiss
     @Environment(UnreadNotifications.self) private var unread
 
@@ -73,8 +74,13 @@ struct NotificationListView: View {
             guard let archiveId = item.targetId else { return }
             Task { await model.open(archiveId: archiveId) }
         case .timeCapsule:
-            // 캡슐 화면이 아직 연결 전이라 탭까지만 보내요
-            selectTab(.timeCapsule)
+            // 그 캡슐 상세로. 가리키는 캡슐이 없으면 탭까지만
+            if let capsuleId = item.targetId {
+                capsuleWatcher.pendingCapsuleId = capsuleId
+                selectTab(.timeCapsule)
+            } else {
+                selectTab(.timeCapsule)
+            }
         case .sanction, .unknown, nil:
             break
         }

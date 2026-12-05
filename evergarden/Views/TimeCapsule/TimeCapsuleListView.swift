@@ -8,6 +8,7 @@
 //  - '봉인된 캡슐 / 열어본 기록' 탭
 //  - 카드: 유리병 · 제목 · 열리는 조건(날짜 · D-day / 장소) · 상태(열 수 있음 · 봉인 중 · 열어봄) → 누르면 상세
 //  - 오른쪽 아래 '+ 캡슐 묻기' → 만들기
+//  - 타임캡슐 알림을 누르면 이 탭으로 와서 그 캡슐 상세가 바로 열려요 (CapsuleUnlockWatcher)
 //
 import SwiftUI
 
@@ -21,6 +22,8 @@ enum TimeCapsuleRoute: Hashable {
 struct TimeCapsuleListView: View {
     @State private var model = TimeCapsuleListModel()
     @State private var path: [TimeCapsuleRoute] = []
+    /// 알림 · 토스트에서 열어 달라는 캡슐, 앱을 켤 때 새로 열린 위치 캡슐
+    @Environment(CapsuleUnlockWatcher.self) private var watcher
 
     /// 밤하늘 높이 (디자인 캔버스 기준, 화면 맨 위부터)
     private static let skyHeight: CGFloat = 270
@@ -79,6 +82,16 @@ struct TimeCapsuleListView: View {
             }
         }
         .task { await model.load() }
+        // 알림에서 왔으면 그 캡슐 상세로 (목록 위에 하나만)
+        .onChange(of: watcher.pendingCapsuleId, initial: true) { _, id in
+            guard let id else { return }
+            path = [.detail(id)]
+            watcher.pendingCapsuleId = nil
+        }
+        // 앱을 켤 때 위치 캡슐이 새로 열렸으면 목록도 다시
+        .onChange(of: watcher.revision) { _, _ in
+            Task { await model.load() }
+        }
     }
 
     /// '+ 캡슐 묻기' — 탭 바 위 오른쪽에 떠 있어요
