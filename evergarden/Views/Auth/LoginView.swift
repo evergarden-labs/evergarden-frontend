@@ -86,11 +86,12 @@ struct LoginView: View {
                 .foregroundStyle(Color.EG.textSecondary)
                 .padding(.top, 10)
 
-            // TODO: 이용약관 · 개인정보 처리방침 주소가 정해지면 링크로 바꿉니다
-            Text("계속하면 이용약관 및 개인정보 처리방침에 동의하게 됩니다.")
+            // 주소는 LegalLinks에서 — 비어 있으면 링크 없이 글자만, 누르면 사파리로 열려요
+            Text(LegalLinks.consentNotice)
                 .font(.egCaptionSmall)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.EG.textSecondary)
+                .tint(Color.EG.greenText)
                 .padding(.top, 14)
         }
         .padding(.top, 72)
