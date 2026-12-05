@@ -57,7 +57,7 @@ struct TravelMapView: View {
         .egHidesTabBar()
         .task { await model.load() }
         .navigationDestination(item: $openedPlace) { place in
-            PlaceDetailView(placeId: place.placeId, summary: place)
+            PlaceDetailView(placeId: place.placeId, summary: place, allowsAddToTrip: true)
         }
         .navigationDestination(item: $openedRegion) { region in
             RegionDetailView(region: region,

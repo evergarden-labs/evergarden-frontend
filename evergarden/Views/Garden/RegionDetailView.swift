@@ -7,12 +7,16 @@
 //  - 이 지역 식물 카드: 가졌으면 그림 · n단계 · 다음에 자랄 날, 아직이면 실루엣 '?' · '여기서 인증하면 얻어요'
 //  - 둘러볼 곳: 분류 칩(전체 · 관광지 · 음식점 · 숙박 …, 처음엔 관광지)은 내려도 위에 붙어 있고,
 //    장소 한 줄을 누르면 장소 상세, 아래로 내리면 다음 쪽
+//  - '+ 추가' · 장소 상세 '일정에 담기' → 여행 · 날짜를 골라 담는 시트(AddToTripSheet)
 //
 import SwiftUI
 
 struct RegionDetailView: View {
     @State private var model: RegionDetailModel
     @State private var openedPlace: PlaceSummary?
+    /// '+ 추가' → 일정에 담기 시트
+    @State private var addingPlace: PlaceSummary?
+    @State private var toast: EGToast?
     @Environment(\.dismiss) private var dismiss
     private var catalog: RegionCatalog { .shared }
 
@@ -52,8 +56,12 @@ struct RegionDetailView: View {
         }
         .task { await model.load() }
         .navigationDestination(item: $openedPlace) { place in
-            PlaceDetailView(placeId: place.placeId, summary: place)
+            PlaceDetailView(placeId: place.placeId, summary: place, allowsAddToTrip: true)
         }
+        .sheet(item: $addingPlace) { place in
+            AddToTripSheet(place: place) { text in toast = EGToast(text) }
+        }
+        .egToast($toast, bottomInset: 24)
     }
 
     // MARK: - 머리
@@ -280,7 +288,8 @@ struct RegionDetailView: View {
             ForEach(model.places) { place in
                 PlaceResultRow(place: place,
                                regionName: catalog.displayName(place.region),
-                               open: { openedPlace = place })
+                               open: { openedPlace = place },
+                               toggle: { addingPlace = place })
                     .task { await model.loadMoreIfNeeded(current: place) }
             }
             if model.isLoadingMore {
