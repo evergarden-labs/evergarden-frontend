@@ -8,12 +8,25 @@ import AVKit
 import SwiftUI
 
 struct ArchiveMediaViewer: View {
-    let items: [ArchiveItem]
+    /// 한 장 — 아카이브 항목이나 타임캡슐 사진
+    struct Page: Identifiable {
+        let id: Int64
+        let media: Media
+        var caption: String? = nil
+    }
+
+    let items: [Page]
     @State private var current: Int64
     @Environment(\.dismiss) private var dismiss
 
     init(items: [ArchiveItem], startId: Int64) {
-        self.items = items
+        self.items = items.map { Page(id: $0.itemId, media: $0.media, caption: $0.caption) }
+        _current = State(initialValue: startId)
+    }
+
+    /// 사진 · 영상만 (타임캡슐) — startId는 mediaId
+    init(media: [Media], startId: Int64) {
+        self.items = media.map { Page(id: $0.mediaId, media: $0) }
         _current = State(initialValue: startId)
     }
 
@@ -22,8 +35,8 @@ struct ArchiveMediaViewer: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $current) {
                 ForEach(items) { item in
-                    ViewerPage(item: item, isCurrent: item.itemId == current)
-                        .tag(item.itemId)
+                    ViewerPage(item: item, isCurrent: item.id == current)
+                        .tag(item.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -39,7 +52,7 @@ struct ArchiveMediaViewer: View {
                 }
                 .accessibilityLabel("닫기")
                 Spacer()
-                if let index = items.firstIndex(where: { $0.itemId == current }) {
+                if let index = items.firstIndex(where: { $0.id == current }) {
                     Text("\(index + 1) / \(items.count)")
                         .font(.egBody(13, .bold))
                         .foregroundStyle(.white.opacity(0.85))
@@ -53,7 +66,7 @@ struct ArchiveMediaViewer: View {
 }
 
 private struct ViewerPage: View {
-    let item: ArchiveItem
+    let item: ArchiveMediaViewer.Page
     let isCurrent: Bool
     @State private var player: AVPlayer?
 

@@ -8,6 +8,7 @@
 //  3. 주소마다 파일을 직접 PUT — 서명에 Content-Type과 크기가 들어 있어 둘이 정확히 같아야 해요
 //  4. POST /media/complete → READY (사진은 서버가 EXIF 촬영 시각 · 좌표를 읽음)
 //  5. POST /archives/{id}/items 로 담기 (배치는 서버가 테마 기본값으로 채움)
+//  타임캡슐은 1 ~ 4만 쓰고(`upload`) 받은 mediaId를 만들기 요청에 넣어요
 //
 //  사진 원본(HEIC · JPEG)을 그대로 올려야 EXIF가 남아요. 그래서 PhotosPicker는 `.current` 인코딩으로 받고,
 //  서버가 받지 않는 형식(GIF · RAW 등)이나 10MB가 넘는 사진만 JPEG으로 바꿔요 — 이때도 EXIF는 옮겨 담아요.
@@ -99,6 +100,48 @@ final class ArchiveMediaUpload {
              layouts: (Int) -> [ArchiveLayout] = { _ in [] }) async -> [ArchiveItem] {
         guard !items.isEmpty, !isRunning else { return [] }
         reset()
+        let ready = await prepareAndUpload(items)
+        guard !ready.isEmpty else { return [] }
+
+        do {
+            // 5. 아카이브에 담기
+            let placed = layouts(ready.count)
+            let bodies = ready.enumerated().map { index, mediaId in
+                ArchiveItemsAddBody.Item(mediaId: mediaId, layout: index < placed.count ? placed[index] : nil)
+            }
+            added = try await client.data(.addArchiveItems(archiveId: archiveId, bodies))
+            // 대표 사진 — 영상은 대표가 될 수 없어요. 실패해도 담기는 끝났으니 넘어감
+            if needsCover, let first = added.first(where: { $0.media.type == .image }) {
+                _ = try? await client.data(.setArchiveCover(id: archiveId, itemId: first.itemId))
+            }
+            progress = 1
+            phase = .finished
+            return added
+        } catch let error as APIError {
+            if error.kind == .cancelled { return finishCancelled() }
+            phase = .failed(error.userMessage)
+            return []
+        } catch {
+            phase = .failed("잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.")
+            return []
+        }
+    }
+
+    /// 1 ~ 4단계만 — 올려서 READY가 된 mediaId를 고른 순서대로 돌려줘요 (타임캡슐처럼 아카이브가 아닌 곳에 담을 때)
+    /// 실패 · 취소면 빈 배열이고, 이유는 `phase` · `skipped`에 있어요
+    func upload(_ items: [PhotosPickerItem]) async -> [Int64] {
+        guard !items.isEmpty, !isRunning else { return [] }
+        reset()
+        let ready = await prepareAndUpload(items)
+        if !ready.isEmpty {
+            progress = 1
+            phase = .finished
+        }
+        return ready
+    }
+
+    /// 1. 파일 받기 → 2. 올릴 주소 → 3. 스토리지 PUT → 4. 끝 알리기 (진행률 0 ~ 0.9)
+    private func prepareAndUpload(_ items: [PhotosPickerItem]) async -> [Int64] {
         total = min(items.count, MediaLimit.batch)
         let picked = Array(items.prefix(MediaLimit.batch))
 
@@ -120,7 +163,7 @@ final class ArchiveMediaUpload {
             }
             progress = 0.2 * Double(index + 1) / Double(picked.count)
         }
-        guard !Task.isCancelled else { return finishCancelled() }
+        guard !Task.isCancelled else { return finishCancelledIds() }
         guard !prepared.isEmpty else {
             phase = .failed(skipped.first?.reason ?? MediaPrepareProblem.unreadable.message)
             return []
@@ -156,7 +199,7 @@ final class ArchiveMediaUpload {
                     addNext()
                 }
             }
-            guard !Task.isCancelled else { return finishCancelled() }
+            guard !Task.isCancelled else { return finishCancelledIds() }
             guard !uploaded.isEmpty else {
                 phase = .failed("사진을 올리지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.")
                 return []
@@ -172,22 +215,9 @@ final class ArchiveMediaUpload {
                 phase = .failed("사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.")
                 return []
             }
-
-            // 5. 아카이브에 담기
-            let placed = layouts(ready.count)
-            let bodies = ready.enumerated().map { index, mediaId in
-                ArchiveItemsAddBody.Item(mediaId: mediaId, layout: index < placed.count ? placed[index] : nil)
-            }
-            added = try await client.data(.addArchiveItems(archiveId: archiveId, bodies))
-            // 대표 사진 — 영상은 대표가 될 수 없어요. 실패해도 담기는 끝났으니 넘어감
-            if needsCover, let first = added.first(where: { $0.media.type == .image }) {
-                _ = try? await client.data(.setArchiveCover(id: archiveId, itemId: first.itemId))
-            }
-            progress = 1
-            phase = .finished
-            return added
+            return ready
         } catch let error as APIError {
-            if error.kind == .cancelled { return finishCancelled() }
+            if error.kind == .cancelled { return finishCancelledIds() }
             phase = .failed(error.userMessage)
             return []
         } catch {
@@ -217,6 +247,11 @@ final class ArchiveMediaUpload {
     }
 
     private func finishCancelled() -> [ArchiveItem] {
+        phase = .idle
+        return []
+    }
+
+    private func finishCancelledIds() -> [Int64] {
         phase = .idle
         return []
     }

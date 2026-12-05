@@ -399,4 +399,5 @@ private struct SmallPillButtonStyle: ButtonStyle {
     MyPageView()
         .environment(AppSession())
         .environment(UnreadNotifications())
+        .environment(CapsuleUnlockWatcher())
 }

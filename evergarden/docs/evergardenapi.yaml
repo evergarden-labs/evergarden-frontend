@@ -5802,7 +5802,7 @@ components:
 
     TimeCapsuleSummary:
       type: object
-      description: 목록용. **내용을 포함하지 않습니다**
+      description: 목록용. **내용(글·사진)을 포함하지 않습니다.** 열리는 조건의 날짜·장소 이름은 담습니다
       required: [capsuleId, title, status, unlockType, createdAt]
       properties:
         capsuleId: { type: integer, format: int64 }
@@ -5815,6 +5815,17 @@ components:
           description: 열어본 캡슐만 채워집니다. 봉인 상태에서는 `null`
         createdAt: { type: string, format: date-time }
         openedAt: { type: [string, 'null'], format: date-time }
+        unlockDate:
+          type: [string, 'null']
+          format: date
+          description: |
+            `unlockType`이 `DATE`일 때만 채워집니다. 목록에서 "언제 열리는지"를 보여 주려고 담습니다 —
+            사용자가 직접 정한 조건이라 봉인 중이어도 내용이 새는 게 아닙니다
+        placeName:
+          type: [string, 'null']
+          description: |
+            `unlockType`이 `LOCATION`일 때만(이름을 정했을 때) 채워집니다.
+            좌표·반경은 상세의 `unlockCondition`에만 있습니다
 
     TimeCapsuleDetail:
       allOf:
