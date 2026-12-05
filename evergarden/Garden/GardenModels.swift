@@ -2,7 +2,7 @@
 //  GardenModels.swift
 //  evergarden
 //
-//  정원 모델 · 요청 (evergardenapi.yaml '정원' 태그 · GARDEN-01)
+//  정원 · 도감 모델 · 요청 (evergardenapi.yaml '정원' 태그 · GARDEN-01)
 //  필드 이름은 백엔드 DTO(garden/dto)와 같습니다.
 //
 //  그림은 서버가 아니라 앱에 들어 있어요(ADR-067) — `GardenArt`가 식물 이름으로 찾아요.
@@ -58,6 +58,24 @@ nonisolated struct Garden: Decodable, Sendable {
 nonisolated extension APIRequest where Payload == Garden, Meta == EmptyMeta {
     /// 내 정원 (GARDEN-01). 해금한 것만 와요
     static func garden() -> Self { .get("/garden") }
+}
+
+nonisolated extension APIRequest where Payload == [GardenObject], Meta == EmptyMeta {
+    /// 도감 전체 (GARDEN-01). 해금 여부와 무관한 마스터 데이터 — `garden()`과 id로 합쳐요
+    static func gardenObjects() -> Self { .get("/garden-objects") }
+}
+
+// MARK: - 성장 일정
+
+nonisolated extension UserGardenObject {
+    /// 같은 식물은 7일에 한 번만 자라요 — 마지막 성장(없으면 해금)부터 셉니다
+    static let cooldownDays = 7
+
+    /// 다음에 자랄 수 있는 날. 다 자랐으면 nil
+    var nextGrowableAt: Date? {
+        guard !isFullyGrown else { return nil }
+        return Calendar.current.date(byAdding: .day, value: Self.cooldownDays, to: lastGrownAt ?? unlockedAt)
+    }
 }
 
 // MARK: - 그림

@@ -8,6 +8,7 @@
 //  - 식물을 누르면 위에 정보 카드(이름 · 지역 전용 · 성장 단계 · 해금일 · 자리 번호), 다시 누르면 닫혀요
 //  - 아직 식물이 없으면 '아직 정원이 비어 있어요' 카드 → '첫 지역 인증하기'
 //  - '여행 지도' 칩 · '지역 인증하고 키우기' 버튼 → 여행 지도(지역 인증). 돌아오면 정원을 다시 받아요
+//  - '도감' 칩 → 정원 도감, 정보 카드 '자세히 보기' → 식물 상세. 상세의 '정원에서 보기'는 정원으로 돌아와 그 식물을 골라 둬요
 //
 //  자리 좌표는 디자인 캔버스(390×844) 기준이고, 배경을 화면에 채운 비율대로 옮겨요
 //
@@ -18,16 +19,16 @@ struct GardenView: View {
     @Environment(AppSession.self) private var appSession
     @Environment(UnreadNotifications.self) private var unread
     @Environment(\.selectTab) private var selectTab
-    @State private var showMap = false
+    @State private var path: [GardenRoute] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ZStack(alignment: .top) {
                 GardenBed(objects: model.objects, selectedId: model.selectedId) { model.toggle($0) }
 
                 VStack(alignment: .leading, spacing: 12) {
                     header
-                    if model.phase == .loaded { mapChip }
+                    if model.phase == .loaded { chips }
                     if let selected = model.selected {
                         infoCard(selected)
                             .transition(.move(edge: .top).combined(with: .opacity))
@@ -40,10 +41,22 @@ struct GardenView: View {
                 content
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showMap) { TravelMapView() }
-            .onChange(of: showMap) { _, shown in
+            .navigationDestination(for: GardenRoute.self) { route in
+                switch route {
+                case .map:
+                    TravelMapView(showCollection: { path = [.collection] })
+                case .collection:
+                    GardenCollectionView()
+                case .detail(let object):
+                    GardenObjectDetailView(object: object) {
+                        model.selectedId = object.id
+                        path = []
+                    }
+                }
+            }
+            .onChange(of: path.isEmpty) { _, isEmpty in
                 // 인증으로 식물이 생기거나 자랐을 수 있어요
-                if !shown { Task { await model.load() } }
+                if isEmpty { Task { await model.load() } }
             }
         }
         .task { await model.load() }
@@ -164,6 +177,20 @@ struct GardenView: View {
                 .foregroundStyle(Color(hex: "#5E4636"))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
+            NavigationLink(value: GardenRoute.detail(object)) {
+                HStack(spacing: 2) {
+                    Text("자세히 보기")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .font(.egBody(13, .bold))
+                .foregroundStyle(Color(hex: "#2F6E55"))
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(plant.name) 자세히 보기")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -173,15 +200,21 @@ struct GardenView: View {
                 .shadow(color: Color(hex: "#281C14").opacity(0.18), radius: 10, y: 8)
         )
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
-    // MARK: - 여행 지도로
+    // MARK: - 여행 지도 · 도감으로
 
-    /// 디자인의 '도감' 칩은 도감 화면을 만들 때 옆에 붙여요
-    private var mapChip: some View {
-        Button { showMap = true } label: {
-            Label("여행 지도", systemImage: "map")
+    private var chips: some View {
+        HStack(spacing: 8) {
+            chip("여행 지도", systemImage: "map") { path.append(.map) }
+            chip("도감", systemImage: "book.closed") { path.append(.collection) }
+        }
+    }
+
+    private func chip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
                 .font(.egBody(14, .bold))
                 .foregroundStyle(Color.EG.textBody)
                 .padding(.horizontal, 14)
@@ -194,7 +227,7 @@ struct GardenView: View {
     }
 
     private var growButton: some View {
-        Button { showMap = true } label: {
+        Button { path.append(.map) } label: {
             Label("지역 인증하고 키우기", systemImage: "scope")
                 .font(.egDisplay(18))
                 .foregroundStyle(Color.EG.textTitle)
@@ -220,7 +253,7 @@ struct GardenView: View {
                 .foregroundStyle(Color(hex: "#5E4636"))
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
-            Button { showMap = true } label: {
+            Button { path.append(.map) } label: {
                 Text("첫 지역 인증하기")
                     .font(.egDisplay(19))
                     .foregroundStyle(Color.EG.textTitle)
@@ -269,6 +302,15 @@ struct GardenView: View {
     }()
 
     static func dayText(_ date: Date) -> String { dayFormatter.string(from: date) }
+}
+
+// MARK: - 이동
+
+/// 정원 탭 안에서 들어가는 화면
+enum GardenRoute: Hashable {
+    case map
+    case collection
+    case detail(UserGardenObject)
 }
 
 // MARK: - 화단

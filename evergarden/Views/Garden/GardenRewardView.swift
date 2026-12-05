@@ -8,7 +8,7 @@
 //  - 성장: '○○이 자랐어요!' · 이전 → 지금 단계 (새로 찬 칸은 노랑)
 //  - 다 자람(쿨다운인데 다음 성장 없음): '○○가 다 자랐어요'
 //  - 쿨다운: '인증 완료!' · 쉬는 중 · 다시 키울 수 있는 날
-//  위: '부산 · 2026.12.05 방문 인증' 도장, 아래: '정원에서 보기' / '정원 보러 가기' · '지도로 돌아가기'
+//  위: '부산 · 2026.12.05 방문 인증' 도장, 아래: '정원에서 보기' / '정원 보러 가기' · '도감에서 보기' · '지도로 돌아가기'
 //
 import SwiftUI
 
@@ -17,6 +17,7 @@ struct GardenRewardView: View {
     /// 지역 이름 줄임말 (시/도)
     let regionName: String
     let goGarden: () -> Void
+    let goCollection: () -> Void
     let backToMap: () -> Void
 
     var body: some View {
@@ -136,12 +137,19 @@ struct GardenRewardView: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                // 디자인의 '도감에서 보기'는 도감 화면을 만들 때 바꿔요
-                Button("지도로 돌아가기", action: backToMap)
-                    .font(.egBody(14, .bold))
-                    .foregroundStyle(Color(hex: "#2F6E55"))
-                    .padding(10)
-                    .buttonStyle(.plain)
+                HStack(spacing: 4) {
+                    Button("도감에서 보기", action: goCollection)
+                        .padding(10)
+                    Rectangle()
+                        .fill(Color(hex: "#DCCBB8"))
+                        .frame(width: 1.5, height: 14)
+                        .accessibilityHidden(true)
+                    Button("지도로 돌아가기", action: backToMap)
+                        .padding(10)
+                }
+                .font(.egBody(14, .bold))
+                .foregroundStyle(Color(hex: "#2F6E55"))
+                .buttonStyle(.plain)
             }
             .padding(.top, 4)
         }

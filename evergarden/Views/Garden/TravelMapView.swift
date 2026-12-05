@@ -12,6 +12,9 @@
 import SwiftUI
 
 struct TravelMapView: View {
+    /// 보상 화면 '도감에서 보기' — 지도를 닫고 도감으로
+    var showCollection: () -> Void = {}
+
     @State private var model = TravelMapModel()
     @State private var openedPlace: PlaceSummary?
     @Environment(\.dismiss) private var dismiss
@@ -54,13 +57,22 @@ struct TravelMapView: View {
             PlaceDetailView(placeId: place.placeId, summary: place)
         }
         .fullScreenCover(isPresented: rewardShown, onDismiss: {
-            if goGardenAfterReward { dismiss() }
+            switch afterReward {
+            case .garden: dismiss()
+            case .collection: showCollection()
+            case nil: break
+            }
+            afterReward = nil
         }) {
             if let result = model.presentedReward {
                 GardenRewardView(result: result,
                                  regionName: rewardRegionName(result),
                                  goGarden: {
-                                     goGardenAfterReward = true
+                                     afterReward = .garden
+                                     model.presentedReward = nil
+                                 },
+                                 goCollection: {
+                                     afterReward = .collection
                                      model.presentedReward = nil
                                  },
                                  backToMap: { model.presentedReward = nil })
@@ -68,7 +80,13 @@ struct TravelMapView: View {
         }
     }
 
-    @State private var goGardenAfterReward = false
+    /// 보상 화면을 닫은 뒤 갈 곳 (nil = 지도에 남기)
+    @State private var afterReward: AfterReward?
+
+    private enum AfterReward {
+        case garden
+        case collection
+    }
 
     private var rewardShown: Binding<Bool> {
         Binding(get: { model.presentedReward != nil },
