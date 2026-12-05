@@ -28,15 +28,23 @@ nonisolated struct APIConfig: Sendable {
     ///   http 접속 허용(ATS 예외)이 필요합니다.
     static let local = APIConfig(host: URL(string: "http://localhost:8080")!, basePath: "")
 
-    // TODO: 운영 서버 주소가 정해지면 추가 (백엔드 Caddyfile 기준 https)
-    // static let production = APIConfig(host: URL(string: "https://<도메인>")!, basePath: "")
+    /// 운영 서버 — 백엔드 Caddyfile의 사이트 주소 (Caddy가 https를 붙여 앱 컨테이너로 넘겨요)
+    /// 협업 WebSocket 주소는 서버가 세션 응답(websocketUrl)으로 알려 줘서 여기엔 없어요
+    static let production = APIConfig(host: URL(string: "https://evergarden-api.space")!, basePath: "")
 
     /// 지금 앱이 쓰는 설정
+    /// - Debug: 로컬 백엔드. Xcode › Scheme › Run › Arguments › Environment Variables에
+    ///   `EG_API_HOST`(예: https://evergarden-api.space)를 넣으면 그 서버로 붙어요
+    /// - Release(TestFlight · 앱스토어): 운영 서버
     static var current: APIConfig {
         #if DEBUG
+        if let override = ProcessInfo.processInfo.environment["EG_API_HOST"],
+           let host = URL(string: override), host.scheme != nil {
+            return APIConfig(host: host, basePath: "")
+        }
         return .local
         #else
-        return .local // 운영 주소가 정해지면 .production 으로 바꿉니다
+        return .production
         #endif
     }
 }
