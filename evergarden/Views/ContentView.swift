@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var selectedTab: GardenTab = .garden
-    @State private var currentArchiveCount = 0 // 앱의 핵심 데이터를 상위에서 통제
     /// 상세 화면 등에서 `.egHidesTabBar()`로 하단 탭 바를 숨김
     @State private var tabBar = EGTabBarVisibility()
     /// 안 읽은 알림 개수 — 종 버튼 · MY MENU 탭 배지 (NOTI-06)
@@ -15,7 +14,7 @@ struct ContentView: View {
             Group {
                 switch selectedTab {
                 case .garden:
-                    MainGardenView(currentArchiveCount: $currentArchiveCount)
+                    GardenView()
                     
                 case .archive:
                     ArchiveListView()
