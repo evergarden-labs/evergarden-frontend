@@ -291,7 +291,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "지금 계신 지역을 확인해서 방문을 인증하고 정원의 식물을 심거나 키워요.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "지금 계신 지역을 확인해서 방문을 인증하고 정원의 식물을 키워요. 장소를 정해 둔 타임캡슐이 열릴 수 있는지도 확인해요.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -336,7 +336,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Config/Info.plist;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "지금 계신 지역을 확인해서 방문을 인증하고 정원의 식물을 심거나 키워요.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "지금 계신 지역을 확인해서 방문을 인증하고 정원의 식물을 키워요. 장소를 정해 둔 타임캡슐이 열릴 수 있는지도 확인해요.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

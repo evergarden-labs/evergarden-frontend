@@ -6,18 +6,24 @@
 //  - 위: 밤하늘 · '타임캡슐' · 등불
 //  - 열 수 있는 캡슐이 있으면 '지금 열 수 있는 캡슐이 n개 있어요' 띠
 //  - '봉인된 캡슐 / 열어본 기록' 탭
-//  - 카드: 유리병 · 제목 · 열리는 조건(날짜 · D-day / 장소) · 상태(열 수 있음 · 봉인 중 · 열어봄)
+//  - 카드: 유리병 · 제목 · 열리는 조건(날짜 · D-day / 장소) · 상태(열 수 있음 · 봉인 중 · 열어봄) → 누르면 상세
 //
 import SwiftUI
 
+/// 타임캡슐 탭 안에서 갈 수 있는 화면
+enum TimeCapsuleRoute: Hashable {
+    case detail(Int64)
+}
+
 struct TimeCapsuleListView: View {
     @State private var model = TimeCapsuleListModel()
+    @State private var path: [TimeCapsuleRoute] = []
 
     /// 밤하늘 높이 (디자인 캔버스 기준, 화면 맨 위부터)
     private static let skyHeight: CGFloat = 270
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             GeometryReader { proxy in
                 let safeTop = proxy.safeAreaInsets.top
                 ScrollView {
@@ -49,6 +55,14 @@ struct TimeCapsuleListView: View {
             }
             .egPixelBackground(.capsule)
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: TimeCapsuleRoute.self) { route in
+                switch route {
+                case .detail(let id):
+                    TimeCapsuleDetailView(capsuleId: id,
+                                          onChange: { Task { await model.load() } },
+                                          showOpenedList: { model.tab = .opened })
+                }
+            }
         }
         .task { await model.load() }
     }
@@ -99,7 +113,22 @@ struct TimeCapsuleListView: View {
         }
     }
 
+    /// 누르면 열 수 있는 캡슐로 — 하나면 그 캡슐, 여럿이면 목록 맨 위(봉인된 캡슐 탭)로
     private var unlockableBanner: some View {
+        Button {
+            if model.unlockableCount == 1, let capsule = model.firstUnlockable {
+                path.append(.detail(capsule.capsuleId))
+            } else {
+                model.tab = .sealed
+            }
+        } label: {
+            bannerLabel
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(model.unlockableCount == 1 ? "캡슐 열러 가기" : "")
+    }
+
+    private var bannerLabel: some View {
         HStack(spacing: 12) {
             Circle()
                 .fill(Color(hex: "#E9A93F"))
@@ -109,6 +138,11 @@ struct TimeCapsuleListView: View {
                 .font(.egBody(15, .bold))
                 .foregroundStyle(Color.EG.textTitle)
             Spacer(minLength: 4)
+            if model.unlockableCount == 1 {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.EG.textBody)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -165,7 +199,10 @@ struct TimeCapsuleListView: View {
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(model.items) { capsule in
-                        CapsuleRow(capsule: capsule)
+                        NavigationLink(value: TimeCapsuleRoute.detail(capsule.capsuleId)) {
+                            CapsuleRow(capsule: capsule)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -234,6 +271,7 @@ private struct CapsuleRow: View {
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: style.background)))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
             .strokeBorder(capsule.status == .unlockable ? Color.EG.outline : Color(hex: "#E2D3C1"), lineWidth: 2))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(capsule.title), \(condition), \(style.label)")
     }
@@ -274,11 +312,8 @@ private struct CapsuleRow: View {
         let background: String
 
         init(_ status: TimeCapsuleStatus) {
-            switch status {
-            case .unlockable: (label, fill, text, background) = ("열 수 있음", "#E9A93F", "#3B2A1E", "#FFF6DC")
-            case .sealed: (label, fill, text, background) = ("봉인 중", "#DDE6F0", "#2E4F74", "#FFFAF2")
-            case .opened: (label, fill, text, background) = ("열어봄", "#E3F0DC", "#2F5A27", "#FFFAF2")
-            }
+            (label, fill, text) = status.badge
+            background = status == .unlockable ? "#FFF6DC" : "#FFFAF2"
         }
     }
 }
