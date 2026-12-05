@@ -264,7 +264,8 @@ extension NotificationKind {
     var iconName: String {
         switch self {
         case .collabInvite: "pixel_icon_archive"
-        case .capsuleUnlock: "notif_capsule_open"
+        case .capsuleUnlock, .capsuleOpened: "notif_capsule_open"
+        case .capsuleReceived: "capsule_jar_seed"
         case .warning, .unknown: "pixel_icon_mymenu"
         }
     }
@@ -272,7 +273,8 @@ extension NotificationKind {
     var iconBackground: Color {
         switch self {
         case .collabInvite: Color.EG.greenTint
-        case .capsuleUnlock: Color.EG.warningTint
+        case .capsuleUnlock, .capsuleOpened: Color.EG.warningTint
+        case .capsuleReceived: Color.EG.greenTint
         case .warning: Color.EG.errorTint
         case .unknown: Color.EG.surfaceSunken
         }

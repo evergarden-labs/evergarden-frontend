@@ -14,6 +14,10 @@ nonisolated enum NotificationKind: Hashable, Sendable, Decodable {
     case collabInvite
     /// 타임캡슐 해제 (TC-04)
     case capsuleUnlock
+    /// 다른 사람이 보낸 타임캡슐이 도착 (받는 사람에게)
+    case capsuleReceived
+    /// 내가 보낸 타임캡슐을 받는 사람이 엶 (보낸 사람에게)
+    case capsuleOpened
     /// 경고 (NOTI-05). 끌 수 없어요
     case warning
     case unknown(String)
@@ -22,6 +26,8 @@ nonisolated enum NotificationKind: Hashable, Sendable, Decodable {
         switch rawValue {
         case "COLLAB_INVITE": self = .collabInvite
         case "CAPSULE_UNLOCK": self = .capsuleUnlock
+        case "CAPSULE_RECEIVED": self = .capsuleReceived
+        case "CAPSULE_OPENED": self = .capsuleOpened
         case "WARNING": self = .warning
         default: self = .unknown(rawValue)
         }
@@ -31,6 +37,8 @@ nonisolated enum NotificationKind: Hashable, Sendable, Decodable {
         switch self {
         case .collabInvite: "COLLAB_INVITE"
         case .capsuleUnlock: "CAPSULE_UNLOCK"
+        case .capsuleReceived: "CAPSULE_RECEIVED"
+        case .capsuleOpened: "CAPSULE_OPENED"
         case .warning: "WARNING"
         case .unknown(let raw): raw
         }
