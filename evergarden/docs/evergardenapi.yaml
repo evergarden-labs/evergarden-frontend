@@ -1823,7 +1823,7 @@ paths:
       tags: [타임캡슐]
       operationId: createTimeCapsule
       summary: 타임캡슐 생성
-      x-user-stories: [TC-01]
+      x-user-stories: [TC-01, NOTI-07]
       description: |
         글과 사진을 담고 해제 조건을 걸어 봉인합니다.
         만든 직후 상태는 `SEALED`이며, 본인도 조건이 충족되기 전에는 내용을 볼 수 없습니다.
@@ -1924,6 +1924,7 @@ paths:
     get:
       tags: [타임캡슐]
       operationId: listSentTimeCapsules
+      x-user-stories: [TC-08]
       summary: 보낸 캡슐 목록 조회
       description: |
         내가 **다른 사람에게** 보낸 캡슐을 최신순으로 반환합니다. 커서 방식 페이지네이션입니다(ADR-011).
@@ -2032,7 +2033,7 @@ paths:
       tags: [타임캡슐]
       operationId: openTimeCapsule
       summary: 타임캡슐 열기
-      x-user-stories: [TC-05]
+      x-user-stories: [TC-05, NOTI-08]
       description: |
         해제 가능 상태(`UNLOCKABLE`)인 캡슐을 열고 내용을 반환합니다.
         상태가 `OPENED`로 바뀌며 `openedAt`이 기록됩니다.

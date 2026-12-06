@@ -1,6 +1,6 @@
 # ERD
 
-> 최종 수정 2026-11-30 · 근거 문서 5종 중 하나
+> 최종 수정 2026-12-06 · 근거 문서 5종 중 하나
 >
 > 테이블 26개. 모든 테이블은 `created_at`·`updated_at`을 가지며 아래 표에서는 생략했습니다
 > (`post_likes`처럼 수정될 일이 없는 테이블은 `created_at`만).
@@ -171,9 +171,10 @@
 | 컬럼 | 타입 | 키 | NULL | 비고 |
 |---|---|---|---|---|
 | `id` | BIGSERIAL | PK | N |  |
-| `user_id` | BIGINT | FK | N | → users |
+| `user_id` | BIGINT | FK | N | → users. **받는 사람**. 나에게 쓴 캡슐이면 `sender_id`와 같음 |
+| `sender_id` | BIGINT | FK | N | → users. 보낸(만든) 사람 (V14) |
 | `title` | VARCHAR(60) |  | N |  |
-| `content` | TEXT |  | N | OPENED 전에는 API로 내보내지 않음 |
+| `content` | TEXT |  | N | OPENED 전에는 API로 내보내지 않음. 보낸 사람에게도 받는 사람이 연 뒤에만 |
 | `unlock_type` | VARCHAR(10) |  | N | DATE / LOCATION |
 | `unlock_date` | DATE |  | Y | DATE일 때만 |
 | `unlock_lat` | NUMERIC(10,7) |  | Y | LOCATION일 때만 |
@@ -182,6 +183,9 @@
 | `place_name` | VARCHAR(60) |  | Y | 사용자가 알아볼 장소 이름 |
 | `status` | VARCHAR(12) |  | N | SEALED → UNLOCKABLE → OPENED |
 | `opened_at` | TIMESTAMPTZ |  | Y |  |
+| `recipient_deleted_at` | TIMESTAMPTZ |  | Y | 받는 사람이 자기 목록에서 지운 때. 보낸 사람 쪽에는 남음 |
+| `sender_deleted_at` | TIMESTAMPTZ |  | Y | 보낸 사람이 자기 목록에서 지운 때. 받는 사람 쪽에는 남음. 둘 다 지우면 행을 실제로 지움 (나에게 쓴 캡슐은 바로) |
+| `INDEX(sender_id, id DESC)` | — | IDX |  | 보낸 캡슐 목록 (TC-08) |
 
 ## `time_capsule_media` · 캡슐에 담은 사진
 
@@ -326,7 +330,7 @@
 |---|---|---|---|---|
 | `id` | BIGSERIAL | PK | N |  |
 | `user_id` | BIGINT | FK | N | 수신자 |
-| `type` | VARCHAR(20) |  | N | COLLAB_INVITE / CAPSULE_UNLOCK / WARNING |
+| `type` | VARCHAR(20) |  | N | COLLAB_INVITE / CAPSULE_UNLOCK / CAPSULE_RECEIVED / CAPSULE_OPENED / WARNING |
 | `title` | VARCHAR(100) |  | N |  |
 | `body` | TEXT |  | Y |  |
 | `target_type` | VARCHAR(20) |  | Y | ARCHIVE / TIME_CAPSULE / SANCTION |

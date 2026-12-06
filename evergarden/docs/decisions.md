@@ -1201,8 +1201,14 @@ ADR-065 참고), 나중에 공통 오브젝트를 추가하면 해금 가능한 
 겹치면 매핑이 깨지므로 `garden_objects.name`에 유니크 제약을 추가합니다
 (마이그레이션 V10).
 
+**이름은 디자인 에셋을 따른다**(2026-12-05) — 처음 시딩한 이름(은행나무·안동 소나무 등)은
+디자인의 그림(찔레 덤불·꽈리 등, 1단계 공통 새싹 + 지역별 2·3단계 32장)과 16개 모두
+달랐습니다. 그림이 실제로 그 식물 모양이라, 이름을 그림 쪽에 맞췄습니다
+(`scripts/seed-garden-objects.sql`). 이미 시딩된 환경은 같은 스크립트를 다시 돌리면
+지역 기준으로 이름만 바뀌고 id·보유 기록은 그대로입니다.
+
 **영향** — GARDEN-01 / `garden_objects` 테이블(마이그레이션 V10) /
-`GardenObject.name`·`imageUrl` 명세 설명 보강
+`GardenObject.name`·`imageUrl` 명세 설명 보강 / `scripts/seed-garden-objects.sql` 이름 목록
 
 ---
 
