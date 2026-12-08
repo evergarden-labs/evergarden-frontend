@@ -19,6 +19,8 @@
 ![Swift](https://img.shields.io/badge/Swift-SwiftUI-F05138?logo=swift&logoColor=white)
 ![Backend](https://img.shields.io/badge/Backend-Spring%20Boot-6DB33F?logo=springboot&logoColor=white)
 
+<sub>안드로이드 앱([evergarden-android](https://github.com/evergarden-labs/evergarden-android))도 같은 서버를 쓰고, 화면 · 색 · 글꼴 · 오류 처리를 똑같이 맞춰요.</sub>
+
 </div>
 
 ---
@@ -229,6 +231,7 @@ evergarden/
 
 | 저장소 | 설명 |
 | --- | --- |
+| [evergarden-android](https://github.com/evergarden-labs/evergarden-android) | 안드로이드 앱 (Jetpack Compose) — 같은 화면 · 같은 서버 |
 | [evergarden-backend](https://github.com/evergarden-labs/evergarden-backend) | Spring Boot API 서버 · EC2 blue/green 배포 |
 | [evergarden-admin](https://github.com/evergarden-labs/evergarden-admin) | 운영자용 관리자 웹 (회원 · 신고 · 콘텐츠 관리) |
 
