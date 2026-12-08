@@ -20,10 +20,10 @@ struct WithdrawView: View {
 
     private static let consequences: [(text: AttributedString, isFinal: Bool)] = [
         (markdown("바로 로그아웃되고, 30일 동안은 **같은 소셜 계정으로 다시 로그인하면 복구**할 수 있어요."), false),
-        (markdown("올린 게시물과 댓글은 남고 작성자가 \"**탈퇴한 사용자**\"로 보여요."), false),
+        (markdown("올린 게시물과 댓글은 30일 동안 남고 작성자가 \"**탈퇴한 사용자**\"로 보여요."), false),
         (markdown("내가 만든 공동 편집 아카이브는 **편집이 종료**되고, 참여자는 계속 보고 복제할 수 있어요."), false),
         (markdown("참여 중이던 남의 아카이브에서는 나가게 돼요."), false),
-        (markdown("30일이 지나면 닉네임·프로필 사진이 지워지고 **더 이상 복구할 수 없어요.**"), true),
+        (markdown("30일이 지나면 여행·아카이브·사진·타임캡슐·게시물·정원 기록이 **모두 지워지고 더 이상 복구할 수 없어요.**"), true),
     ]
 
     var body: some View {
