@@ -68,6 +68,10 @@ struct EGErrorStateView: View {
 
 // MARK: - 빈 목록
 
+/// 스크롤 목록이 비었을 때 빈 화면을 헤더 아래 이만큼 띄워서 위쪽에 둬요.
+/// (화면 높이만큼 칸을 잡고 가운데 두면, 세로가 긴 폰일수록 아래로 내려가 보여요)
+let egEmptyStateTop: CGFloat = 56
+
 struct EGEmptyStateView<Actions: View>: View {
     let title: String
     let message: String

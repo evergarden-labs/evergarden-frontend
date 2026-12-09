@@ -60,11 +60,12 @@ private struct BottomBarItem: View {
                         }
                     }
 
+                // 좁은 폰 · 큰 글씨에서 'COMMUNITY'가 옆 칸을 침범하지 않게, 칸에 안 들어가면 글자를 조금씩 줄여요
                 Text(tab.label)
                     .font(.egBody(9.5, .bold, relativeTo: .caption2))
                     .kerning(0.2)
                     .lineLimit(1)
-                    .fixedSize()
+                    .minimumScaleFactor(0.7)
                     .foregroundStyle(isSelected ? Color.EG.navActive : Color.EG.navInactive)
             }
             .frame(maxWidth: .infinity)

@@ -155,7 +155,7 @@ struct CommunityView: View {
         ScrollView {
             if model.posts.isEmpty {
                 EGEmptyStateView(title: emptyTitle, message: emptyMessage)
-                    .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                    .padding(.top, egEmptyStateTop)
             }
             LazyVStack(spacing: 14) {
                 ForEach(model.posts) { post in
