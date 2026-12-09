@@ -26,8 +26,14 @@ struct TimeCapsuleListView: View {
     /// 알림 · 토스트에서 열어 달라는 캡슐, 앱을 켤 때 새로 열린 위치 캡슐
     @Environment(CapsuleUnlockWatcher.self) private var watcher
 
-    /// 밤하늘 높이 (디자인 캔버스 기준, 화면 맨 위부터)
-    private static let skyHeight: CGFloat = 270
+    /// 밤하늘 최소 높이 (안전 영역 아래부터). 글자가 커지거나 띠가 생기면 그만큼 더 길어져요
+    private static let skyMinHeight: CGFloat = 160
+    /// 등불 원본 그림의 가로 픽셀 수 · 최대 너비 · 오른쪽 여백
+    private static let lanternPixels: CGFloat = 78
+    private static let lanternMax: CGFloat = 66
+    private static let lanternTrailing: CGFloat = 28
+
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -35,28 +41,34 @@ struct TimeCapsuleListView: View {
                 let safeTop = proxy.safeAreaInsets.top
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        header
-                            .padding(.bottom, 36)
-                        if model.phase == .loaded, model.unlockableCount > 0 {
-                            unlockableBanner
-                                .padding(.bottom, 30)
-                        } else {
-                            // 띠가 없어도 탭은 밤하늘 아래에 와요
-                            Color.clear.frame(height: max(Self.skyHeight - safeTop - 150, 0))
+                        // 밤하늘 칸 — 제목 · 설명(· 띠) 높이만큼, 최소 skyMinHeight
+                        VStack(alignment: .leading, spacing: 18) {
+                            // 등불 자리(오른쪽 여백 20 바깥 부분 + 8 틈)만큼 글자 칸을 좁혀요
+                            header
+                                .padding(.trailing, Self.lanternMax + Self.lanternTrailing - 20 + 8)
+                            if model.phase == .loaded, model.unlockableCount > 0 {
+                                unlockableBanner
+                            }
                         }
-                        tabs
-                            .padding(.bottom, 16)
-                        content
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
+                        .padding(.bottom, 22)
+                        .frame(maxWidth: .infinity, minHeight: Self.skyMinHeight, alignment: .topLeading)
+                        .background(alignment: .bottom) {
+                            // 화면 맨 위(안전 영역 뒤)부터 이 칸 끝까지. 당겨 내릴 때 빈틈이 안 보이게 위로 넉넉히 더 그려요
+                            sky(safeTop: safeTop)
+                                .padding(.top, -(safeTop + Self.overscroll))
+                        }
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            tabs
+                                .padding(.bottom, 16)
+                            content
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
                     .padding(.bottom, 190)
-                    .background(alignment: .top) {
-                        // 화면 맨 위부터 skyHeight까지. 당겨 내릴 때 빈틈이 안 보이게 위로 넉넉히 더 그려요
-                        sky
-                            .frame(height: Self.skyHeight + Self.overscroll)
-                            .offset(y: -(safeTop + Self.overscroll))
-                    }
                 }
                 .refreshable { await model.load() }
             }
@@ -119,33 +131,41 @@ struct TimeCapsuleListView: View {
 
     private static let overscroll: CGFloat = 600
 
-    /// 디자인 캔버스 좌표(화면 맨 위 기준) 그대로 — 위로 더 그린 만큼 내려서 찍어요
-    private var sky: some View {
-        ZStack(alignment: .topLeading) {
+    /// 별 · 등불은 안전 영역 아래 기준 좌표 — 위로 더 그린 만큼(overscroll + safeTop) 내려서 찍어요
+    private func sky(safeTop: CGFloat) -> some View {
+        let top = Self.overscroll + safeTop
+        return ZStack(alignment: .topLeading) {
             Color(hex: "#2E4F74")
             ForEach(Self.stars.indices, id: \.self) { index in
                 let star = Self.stars[index]
                 Rectangle()
                     .fill(Color(hex: star.gold ? "#FFD36E" : "#FFE7A8"))
                     .frame(width: star.size, height: star.size)
-                    .offset(x: star.x, y: star.y + Self.overscroll)
+                    .offset(x: star.x, y: star.y + top)
             }
             Image("capsule_lantern")
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()
-                .frame(width: 104)
+                .frame(width: lanternWidth)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 28)
-                .offset(y: 70 + Self.overscroll)
+                .padding(.trailing, Self.lanternTrailing)
+                .offset(y: 14 + top)
         }
-        .padding(.horizontal, -20)
         .accessibilityHidden(true)
     }
 
+    /// 등불 — 픽셀 그림이라 원본을 2배 · 3배처럼 딱 떨어지는 배율로만 키워요 (내림이라 lanternMax를 넘지 않아요).
+    /// 3.5배처럼 어중간하면 어떤 픽셀은 3칸, 어떤 픽셀은 4칸이 되어 테두리가 깨져 보여요
+    private var lanternWidth: CGFloat {
+        let scale = max(1, floor(Self.lanternMax * displayScale / Self.lanternPixels))
+        return Self.lanternPixels * scale / displayScale
+    }
+
+    /// 글자 · 등불과 겹치지 않는 자리 (제목 오른쪽, 설명 아래). y는 안전 영역 아래부터
     private static let stars: [(x: CGFloat, y: CGFloat, size: CGFloat, gold: Bool)] = [
-        (46, 120, 4, false), (92, 76, 6, false), (300, 90, 4, false),
-        (330, 150, 6, true), (262, 196, 4, false), (70, 200, 4, true),
+        (172, 26, 4, false), (226, 46, 6, false), (262, 108, 4, true),
+        (40, 144, 4, true), (190, 142, 4, false), (360, 148, 6, false),
     ]
 
     private var header: some View {
@@ -259,7 +279,8 @@ struct TimeCapsuleListView: View {
 
     private var empty: some View {
         VStack(spacing: 10) {
-            Image(CapsuleArt.seed)
+            // 나무 배경을 지운 새싹 병 (목록 카드의 썸네일은 배경 있는 그림 그대로)
+            Image("capsule_jar_seed_clear")
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()

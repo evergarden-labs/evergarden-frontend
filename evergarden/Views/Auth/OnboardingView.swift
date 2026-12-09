@@ -166,8 +166,11 @@ struct OnboardingView: View {
                 Image(systemName: "camera")
                     .font(.system(size: 16, weight: .semibold))
                     .accessibilityHidden(true)
+                // 좁은 폰에서는 두 줄로 깨지지 않게 한 줄 안에서 글자를 조금 줄여요
                 Text(photo.hasPhoto ? "사진 바꾸기" : "프로필 사진 선택 (선택)")
                     .font(.egBody(14, .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
             }
         }
         .buttonStyle(.eg(.secondary, size: .small))
@@ -271,7 +274,10 @@ struct OnboardingView: View {
                 .lineSpacing(3)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.EG.textOnDark)
-                .shadow(color: .black.opacity(0.6), radius: 2, y: 1)
+                // 뒤가 하늘 · 구름 그림이라 흰 글씨가 묻혀요 → 반투명 갈색 바탕을 깔아요
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.EG.outline.opacity(0.6)))
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)

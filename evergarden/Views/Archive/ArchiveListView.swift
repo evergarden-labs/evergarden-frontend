@@ -120,7 +120,7 @@ struct ArchiveListView: View {
                     Button("+ 새 아카이브") { showCreate = true }
                         .buttonStyle(.eg(.primary, size: .small))
                 }
-                .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                .padding(.top, egEmptyStateTop)
             }
             .refreshable { await model.reload() }
 

@@ -109,7 +109,7 @@ struct PlannerListView: View {
                     Button("+ 새 일정") { showCreate = true }
                     .buttonStyle(.eg(.confirm, size: .small))
                 }
-                .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                .padding(.top, egEmptyStateTop)
             }
             .refreshable { await model.reload() }
 
