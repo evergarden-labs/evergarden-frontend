@@ -336,6 +336,7 @@ struct TimeCapsuleCreateView: View {
                 .foregroundStyle(Color.EG.textBody)
             TextField(model.letterTitle, text: $model.content,
                       prompt: Text(model.isToOther ? "열어 볼 날의 \(model.recipient?.nickname ?? "")님에게 하고 싶은 말을 적어 주세요"
+                                   : model.sendsToOther ? "그날의 너에게 하고 싶은 말을 적어 주세요"
                                    : "그날의 나에게 하고 싶은 말을 적어 주세요").foregroundStyle(Color.EG.textPlaceholder),
                       axis: .vertical)
                 .font(.egBody(15))
