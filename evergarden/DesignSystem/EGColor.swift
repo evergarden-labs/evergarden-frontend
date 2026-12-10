@@ -98,11 +98,19 @@ extension Color {
         /// 알림 개수, D-day
         static let badge = Color(hex: "#C2554B")
 
-        // MARK: 하단 탭
-        static let navBackground = Color(hex: "#4E3B33")
-        static let navActive = Color(hex: "#FFE7A8")
-        static let navInactive = Color(hex: "#D9C8B4")
-        static let navActiveHighlight = Color(red: 255 / 255, green: 240 / 255, blue: 215 / 255, opacity: 0.14)
+        // MARK: 하단 탭 (게임 메뉴 창)
+        /// 창 바탕 (크림)
+        static let navBackground = Color(hex: "#FFF6E4")
+        /// 창 바깥 픽셀 테두리
+        static let navBorder = Color(hex: "#3B2A22")
+        /// 바깥 테두리 안쪽의 베이지 띠
+        static let navInnerBorder = Color(hex: "#E9D3AE")
+        /// 고른 탭 글자 · 테두리
+        static let navActive = Color(hex: "#2F6B3A")
+        static let navActiveBorder = Color(hex: "#5B8C4A")
+        /// 고른 탭 바탕 (연두)
+        static let navActiveHighlight = Color(hex: "#D8EDC6")
+        static let navInactive = Color(hex: "#7B6352")
 
         // MARK: 토스트 · 딤
         static let toast = Color(hex: "#3B2A1E")

@@ -97,12 +97,11 @@ struct TimeCapsuleCreateView: View {
                 .foregroundStyle(Color.EG.textTitle)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Image(CapsuleArt.seed)
+            Image(CapsuleArt.seedClear)
                 .resizable()
                 .interpolation(.none)
-                .scaledToFill()
+                .scaledToFit()
                 .frame(width: 40, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
@@ -336,6 +335,7 @@ struct TimeCapsuleCreateView: View {
                 .foregroundStyle(Color.EG.textBody)
             TextField(model.letterTitle, text: $model.content,
                       prompt: Text(model.isToOther ? "열어 볼 날의 \(model.recipient?.nickname ?? "")님에게 하고 싶은 말을 적어 주세요"
+                                   : model.sendsToOther ? "그날의 너에게 하고 싶은 말을 적어 주세요"
                                    : "그날의 나에게 하고 싶은 말을 적어 주세요").foregroundStyle(Color.EG.textPlaceholder),
                       axis: .vertical)
                 .font(.egBody(15))

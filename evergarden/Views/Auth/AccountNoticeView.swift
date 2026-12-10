@@ -133,7 +133,7 @@ struct AccountNoticeView: View {
             VStack(spacing: 12) {
                 ForEach(SocialProvider.allCases, id: \.self) { provider in
                     SocialLoginButton(provider: provider,
-                                      title: "\(provider.displayName)로 계속하기",
+                                      title: provider.loginLabel,
                                       isLoading: working == provider) {
                         Task { await signIn(with: provider) }
                     }

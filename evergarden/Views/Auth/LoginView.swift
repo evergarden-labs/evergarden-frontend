@@ -152,7 +152,7 @@ struct LoginView: View {
 
     private func socialButton(_ provider: SocialProvider) -> some View {
         SocialLoginButton(provider: provider,
-                          title: "\(provider.displayName)로 시작하기",
+                          title: provider.loginLabel,
                           isLoading: signingIn == provider) {
             Task { await signIn(with: provider) }
         }

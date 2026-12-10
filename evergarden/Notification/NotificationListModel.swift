@@ -264,8 +264,8 @@ extension NotificationKind {
     var iconName: String {
         switch self {
         case .collabInvite: "pixel_icon_archive"
-        case .capsuleUnlock, .capsuleOpened: "notif_capsule_open"
-        case .capsuleReceived: "capsule_jar_seed"
+        case .capsuleUnlock, .capsuleOpened: CapsuleArt.grownClear
+        case .capsuleReceived: CapsuleArt.seedClear
         case .warning, .unknown: "pixel_icon_mymenu"
         }
     }

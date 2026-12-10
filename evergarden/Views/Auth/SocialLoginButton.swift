@@ -9,7 +9,7 @@ import SwiftUI
 
 struct SocialLoginButton: View {
     let provider: SocialProvider
-    /// 예) "카카오로 시작하기", "카카오로 계속하기"
+    /// 보통 `provider.loginLabel` (각 회사 버튼 가이드의 문구)
     let title: String
     var isLoading = false
     let action: () -> Void
@@ -96,6 +96,20 @@ private struct SocialLoginButtonBody: View {
     }
 }
 
+extension SocialProvider {
+    /// 버튼 문구 — 각 회사 버튼 가이드에 있는 문구로 맞춰요
+    /// - 카카오: "카카오 로그인" (가이드의 완성형 레이블)
+    /// - 네이버: "네이버 로그인"
+    /// - 구글: "Sign in with Google"의 한국어 "Google 계정으로 로그인"
+    var loginLabel: String {
+        switch self {
+        case .kakao: return "카카오 로그인"
+        case .naver: return "네이버 로그인"
+        case .google: return "Google 계정으로 로그인"
+        }
+    }
+}
+
 private extension SocialProvider {
     var loginFill: Color {
         switch self {
@@ -105,11 +119,12 @@ private extension SocialProvider {
         }
     }
 
+    /// 글자 색 — 카카오: 검정 85%, 네이버: 흰색, 구글: #1F1F1F (각 가이드 값)
     var loginForeground: Color {
         switch self {
-        case .kakao: return Color(hex: "#191919")
-        case .naver: return Color(hex: "#0B2A16")
-        case .google: return .EG.textTitle
+        case .kakao: return .black.opacity(0.85)
+        case .naver: return .white
+        case .google: return Color(hex: "#1F1F1F")
         }
     }
 

@@ -129,39 +129,25 @@ struct ArchiveListView: View {
         }
     }
 
-    /// 나무 책장
+    /// 벽에 단 선반 — 다른 탭과 같은 크림 바탕 위에, 종류마다 나무 판자 하나씩
     private var bookcase: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 22) {
                 if model.searchQuery != nil { searchSummary }
                 ForEach(model.shelves) { theme in
                     let items = model.archives(in: theme)
-                    // 검색 중엔 결과가 있는 칸만
-                    if model.searchQuery == nil || !items.isEmpty {
+                    // 아카이브가 있는 칸만 — 테마 칩을 골랐을 땐 비어 있어도 그 칸 하나는 보여요 (검색 중엔 결과 있는 칸만)
+                    if !items.isEmpty || (model.themeFilter != nil && model.searchQuery == nil) {
                         ArchiveShelf(theme: theme, archives: items)
                     }
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 6)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
             .padding(.bottom, 120) // 하단 탭 바 높이만큼
         }
         .refreshable { await model.reload() }
         .scrollDismissesKeyboard(.immediately)
-        .background {
-            Color(hex: "#B98456")
-                .archiveTiled(ArchiveBackdrop.shelf.imageName)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
-        .overlay {
-            UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous)
-                .stroke(Color(hex: "#6B4429"), lineWidth: 3)
-                .ignoresSafeArea(edges: .bottom)
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 4)
-        .ignoresSafeArea(edges: .bottom)
     }
 
     /// 검색 중일 때 책장 맨 위 한 줄
@@ -171,7 +157,7 @@ struct ArchiveListView: View {
         Group {
             if model.isSearching && model.searchResults.isEmpty {
                 HStack(spacing: 8) {
-                    ProgressView().tint(Color(hex: "#FFF1DC"))
+                    ProgressView().tint(Color.EG.textSecondary)
                     Text("찾는 중…")
                 }
             } else if let error = model.searchError {
@@ -182,17 +168,17 @@ struct ArchiveListView: View {
                     if let period = query.periodLabel {
                         Text("이름과 \(period) 여행 기간으로 찾았어요. 기간은 사진의 촬영 날짜로 정해져요.")
                             .font(.egBody(12))
-                            .foregroundStyle(Color(hex: "#F3DFC5"))
+                            .foregroundStyle(Color.EG.textSecondary)
                     } else if count == 0 {
                         Text("이름 일부로 찾아요. \"2026.12\"처럼 쓰면 여행 기간으로도 찾아요.")
                             .font(.egBody(12))
-                            .foregroundStyle(Color(hex: "#F3DFC5"))
+                            .foregroundStyle(Color.EG.textSecondary)
                     }
                 }
             }
         }
         .font(.egBody(14, .bold))
-        .foregroundStyle(Color(hex: "#FFF1DC"))
+        .foregroundStyle(Color.EG.textTitle)
         .padding(.horizontal, 4)
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
@@ -205,31 +191,28 @@ private struct ArchiveShelf: View {
     let theme: ArchiveTheme
     let archives: [ArchiveSummary]
 
-    private static let board = Color(hex: "#6B4429")
-    private static let ledge = Color(hex: "#8A5A36")
-    private static let ledgeLine = Color(hex: "#4A2F1E")
-    private static let label = Color(hex: "#FFF1DC")
-    private static let subLabel = Color(hex: "#F3DFC5")
+    private static let ink = Color(hex: "#4A2F1E")
+    private static let plank = Color(hex: "#B9804F")
+    private static let plankLight = Color(hex: "#D49A62")
+    private static let tag = Color(hex: "#F9D58C")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            // 이름 꼬리표
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(theme.name)
-                    .font(.egDisplay(17, relativeTo: .headline))
-                    .foregroundStyle(Self.label)
-                Text(theme.rawValue)
-                    .font(.egBody(12))
-                    .foregroundStyle(Self.subLabel)
-                    .accessibilityHidden(true)
+                    .font(.egDisplay(15, relativeTo: .headline))
                 if !archives.isEmpty {
                     Text("\(archives.count)")
                         .font(.egBody(12, .bold))
-                        .foregroundStyle(Self.subLabel)
                 }
             }
-            .padding(.horizontal, 4)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            .foregroundStyle(Self.ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Self.tag))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Self.ink, lineWidth: 2))
+            .padding(.leading, 4)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
 
@@ -244,22 +227,40 @@ private struct ArchiveShelf: View {
                             .accessibilityLabel(ArchiveShelfItem.label(archive))
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, theme == .book ? 14 : 12)
-                .padding(.bottom, theme == .book ? 0 : 8)
-                .frame(minHeight: theme == .book ? 150 : nil, alignment: .bottom)
+                .padding(.horizontal, 12)
+                .padding(.top, 14)
+                .padding(.bottom, theme == .book ? 0 : 6)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .background(UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(Self.board))
+            .scrollClipDisabled()
 
-            // 선반 받침
-            Rectangle()
-                .fill(Self.ledge)
-                .frame(height: 12)
-                .overlay(alignment: .top) { Rectangle().fill(Self.ledgeLine).frame(height: 3) }
-                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 4, bottomTrailingRadius: 4))
-                .accessibilityHidden(true)
+            plankView
         }
+    }
+
+    /// 나무 판자 + 아래 받침쇠 두 개
+    private var plankView: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Self.plank)
+                .frame(height: 12)
+                .overlay(alignment: .top) { Rectangle().fill(Self.plankLight).frame(height: 3).padding(.horizontal, 2).padding(.top, 2) }
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Self.ink, lineWidth: 2))
+            HStack {
+                bracket
+                Spacer()
+                bracket
+            }
+            .padding(.horizontal, 22)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var bracket: some View {
+        UnevenRoundedRectangle(bottomLeadingRadius: 2, bottomTrailingRadius: 2)
+            .fill(Self.ink)
+            .frame(width: 8, height: 9)
     }
 
     @ViewBuilder
@@ -275,9 +276,9 @@ private struct ArchiveShelf: View {
     private var emptySlot: some View {
         Text("아직 \(theme.name)\(theme.hasFinalConsonant ? "이" : "가") 없어요")
             .font(.egBody(13, .bold))
-            .foregroundStyle(Self.subLabel)
+            .foregroundStyle(Color.EG.textSecondary)
             .frame(width: 200, height: theme == .book ? 110 : 96)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: "#D9B88F"), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.EG.lineDashed, style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
             .padding(.bottom, theme == .book ? 10 : 0)
     }
 }
@@ -333,6 +334,7 @@ private struct CollabMark: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: "#FFF1DC")))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.EG.lineDashed, lineWidth: 1.5))
         case .none:
             EmptyView()
         }
@@ -459,7 +461,7 @@ private struct AlbumItem: View {
                 }
             Text(archive.title)
                 .font(.egBody(12, .bold))
-                .foregroundStyle(Color(hex: "#FFF1DC"))
+                .foregroundStyle(Color.EG.textTitle)
                 .lineLimit(1)
             if archive.collaborationStatus == .closed { CollabMark(status: .closed) }
         }

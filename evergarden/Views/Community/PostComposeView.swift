@@ -159,63 +159,92 @@ struct PostComposeView: View {
 
     // MARK: - 고른 코스 · 아카이브
 
+    @ViewBuilder
     private var courseSlot: some View {
-        Button {
-            showCoursePicker = true
-        } label: {
-            if let course = model.course {
-                filledSlot(thumb: SlotThumb(url: course.thumbnailUrl, symbol: "map",
-                                            tint: Color(hex: "#EAF3E0"), line: Color(hex: "#CFE6C6")),
-                           title: course.title,
-                           detail: "코스 · \(courseDetail(course)) · 지역은 코스에서 자동으로")
-            } else {
+        if let course = model.course {
+            filledSlot(thumb: SlotThumb(url: course.thumbnailUrl, symbol: "map",
+                                        tint: Color(hex: "#EAF3E0"), line: Color(hex: "#CFE6C6")),
+                       title: course.title,
+                       detail: "코스 · \(courseDetail(course)) · 지역은 코스에서 자동으로",
+                       kindName: "코스",
+                       onChange: { showCoursePicker = true },
+                       onRemove: { model.course = nil })
+        } else {
+            Button {
+                showCoursePicker = true
+            } label: {
                 emptySlot("공유할 코스 고르기", symbol: "map")
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("내 일정에서 골라요")
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("내 일정에서 골라요")
     }
 
+    @ViewBuilder
     private var archiveSlot: some View {
-        Button {
-            showArchivePicker = true
-        } label: {
-            if let archive = model.archive {
-                filledSlot(thumb: SlotThumb(url: archive.coverImageUrl, symbol: "photo.on.rectangle.angled",
-                                            tint: Color(hex: "#8E3B3B"), line: Color.EG.outline, symbolColor: .white),
-                           title: archive.title,
-                           detail: "아카이브 · \(archiveDetail(archive))")
-            } else {
+        if let archive = model.archive {
+            filledSlot(thumb: SlotThumb(url: archive.coverImageUrl, symbol: "photo.on.rectangle.angled",
+                                        tint: Color(hex: "#8E3B3B"), line: Color.EG.outline, symbolColor: .white),
+                       title: archive.title,
+                       detail: "아카이브 · \(archiveDetail(archive))",
+                       kindName: "아카이브",
+                       onChange: { showArchivePicker = true },
+                       onRemove: { model.archive = nil })
+        } else {
+            Button {
+                showArchivePicker = true
+            } label: {
                 emptySlot("공유할 아카이브 고르기", symbol: "photo.on.rectangle.angled")
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("내가 만든 아카이브에서 골라요")
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("내가 만든 아카이브에서 골라요")
     }
 
-    private func filledSlot(thumb: SlotThumb, title: String, detail: String) -> some View {
-        HStack(spacing: 12) {
-            thumb
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.egBody(14, .bold))
-                    .foregroundStyle(Color.EG.textBody)
-                    .lineLimit(1)
-                Text(detail)
-                    .font(.egBody(12))
-                    .foregroundStyle(Color.EG.textSecondary)
-                    .lineLimit(2)
+    /// 고른 카드: 누르면 다른 걸로 바꾸고, 오른쪽 ✕로 빼요
+    private func filledSlot(thumb: SlotThumb, title: String, detail: String, kindName: String,
+                            onChange: @escaping () -> Void, onRemove: @escaping () -> Void) -> some View {
+        HStack(spacing: 4) {
+            Button(action: onChange) {
+                HStack(spacing: 12) {
+                    thumb
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.egBody(14, .bold))
+                            .foregroundStyle(Color.EG.textBody)
+                            .lineLimit(1)
+                        Text(detail)
+                            .font(.egBody(12))
+                            .foregroundStyle(Color.EG.textSecondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    Text("바꾸기")
+                        .font(.egBody(13, .bold))
+                        .foregroundStyle(Color.EG.green)
+                }
+                .padding(.leading, 12)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
-            Text("바꾸기")
-                .font(.egBody(13, .bold))
-                .foregroundStyle(Color.EG.green)
+            .buttonStyle(.plain)
+            .accessibilityHint("다른 \(kindName)로 바꿔요")
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(Color.EG.textSecondary)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(Color.EG.outline.opacity(0.12)))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(kindName) 빼기")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.trailing, 2)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.EG.surface))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
-        .contentShape(Rectangle())
     }
 
     private func emptySlot(_ title: String, symbol: String) -> some View {

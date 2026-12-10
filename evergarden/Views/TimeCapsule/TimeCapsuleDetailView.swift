@@ -193,7 +193,7 @@ struct TimeCapsuleDetailView: View {
             VStack(spacing: 0) {
                 VStack(spacing: 14) {
                     header(detail)
-                    CapsuleJarBadge(image: detail.summary.jarImage, ready: ready)
+                    CapsuleJarBadge(image: detail.summary.jarClearImage, ready: ready)
                         .padding(.top, ready ? 24 : 10)
                         .padding(.bottom, ready ? 22 : 4)
                     Text(headline(detail, tooFar: tooFar))
@@ -601,38 +601,31 @@ private struct CapsuleJarBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Image(image)
-            .resizable()
-            .interpolation(.none)
-            .scaledToFill()
-            .frame(width: 112, height: 112)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .saturation(ready ? 1 : 0.4)
-            .brightness(ready ? 0 : -0.1)
-            .frame(width: 150, height: 150)
-            .background(RoundedRectangle(cornerRadius: 36, style: .continuous).fill(Color(hex: ready ? "#F9D58C" : "#5C7EA3")))
-            .overlay(RoundedRectangle(cornerRadius: 36, style: .continuous).strokeBorder(Color(hex: "#FFF1DC"), lineWidth: 3))
-            .background {
-                if ready {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 60, style: .continuous)
-                            .fill(Color(hex: "#FFD36E").opacity(0.08))
-                            .padding(glow ? -32 : -22)
-                        RoundedRectangle(cornerRadius: 48, style: .continuous)
-                            .fill(Color(hex: "#FFD36E").opacity(glow ? 0.28 : 0.18))
-                            .padding(glow ? -16 : -10)
-                    }
+        // 배경 없는 병 + 뒤에 은은한 빛 (봉인 중은 푸른빛, 열 수 있으면 금빛이 숨 쉬듯)
+        ZStack {
+            Circle()
+                .fill(RadialGradient(
+                    colors: [Color(hex: ready ? "#FFD36E" : "#A9C8E8").opacity(ready ? (glow ? 0.5 : 0.32) : 0.26), .clear],
+                    center: .center, startRadius: 8, endRadius: 88))
+                .frame(width: 180, height: 180)
+            Image(image)
+                .resizable()
+                .interpolation(.none)
+                .scaledToFit()
+                .frame(height: 136)
+                .saturation(ready ? 1 : 0.6)
+                .shadow(color: .black.opacity(0.18), radius: 0, x: 0, y: 4)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: ready ? "lock.open.fill" : "lock.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color(hex: ready ? "#3B2A1E" : "#2E4F74"))
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(Color(hex: ready ? "#F9D58C" : "#DDE6F0")))
+                        .overlay(Circle().strokeBorder(Color(hex: "#2E4F74"), lineWidth: 3))
+                        .offset(x: 16, y: 2)
                 }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                Image(systemName: ready ? "lock.open.fill" : "lock.fill")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Color(hex: ready ? "#3B2A1E" : "#2E4F74"))
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color(hex: ready ? "#F9D58C" : "#DDE6F0")))
-                    .overlay(Circle().strokeBorder(Color(hex: "#2E4F74"), lineWidth: 3))
-                    .offset(x: 10, y: 10)
-            }
+        }
+        .frame(width: 150, height: 150)
             .accessibilityElement()
             .accessibilityLabel(ready ? "열 수 있는 유리병" : "봉인된 유리병")
             .onAppear {

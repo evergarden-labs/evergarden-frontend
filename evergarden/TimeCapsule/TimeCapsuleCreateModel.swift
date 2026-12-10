@@ -88,9 +88,10 @@ final class TimeCapsuleCreateModel {
     /// 실제로 다른 사람에게 보내는지
     var isToOther: Bool { sendsToOther && recipient != nil }
 
-    /// 편지 칸 이름 — "미래의 나에게" · "바다정원사에게"
+    /// 편지 칸 이름 — "미래의 나에게" · 다른 사람을 고르면 "미래의 너에게", 찾은 뒤엔 "바다정원사에게"
     var letterTitle: String {
-        guard sendsToOther, let recipient else { return "미래의 나에게" }
+        guard sendsToOther else { return "미래의 나에게" }
+        guard let recipient else { return "미래의 너에게" }
         return "\(recipient.nickname)에게"
     }
 

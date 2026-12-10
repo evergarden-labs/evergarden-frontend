@@ -539,6 +539,16 @@ struct SelectionOutline: View {
             .strokeBorder(Color(hex: "#C2554B"), style: StrokeStyle(lineWidth: 3, dash: [7, 4]))
             .padding(inset)
             .allowsHitTesting(false)
+            // 꾸미기에서 고른 사진 자리 — 그 옆에 작은 도구 줄을 붙여요
+            .anchorPreference(key: SelectedItemBoundsKey.self, value: .bounds) { $0 }
+    }
+}
+
+/// 꾸미기에서 고른 사진이 쪽 위 어디에 있는지
+struct SelectedItemBoundsKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 
