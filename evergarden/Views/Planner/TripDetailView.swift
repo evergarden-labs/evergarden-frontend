@@ -152,29 +152,45 @@ struct TripDetailView: View {
     // MARK: - 본문
 
     private func content(_ trip: TripDetail) -> some View {
-        ZStack(alignment: .top) {
-            TripDayMap(day: model.currentDay, scope: mapScope)
-                .frame(height: 420)
-                .ignoresSafeArea(edges: .top)
-
-            VStack(spacing: 0) {
-                // 지도 영역은 비워 두어 지도를 움직일 수 있게. 요약·축척만 얹음
+        // 시트는 손잡이 · 제목을 끌어 지도 위로 펼치거나 내릴 수 있어요 (ResizableMapSheet)
+        ResizableMapSheet(
+            defaultTop: 330,
+            minTop: 56,
+            // 접으면 제목 · 날 탭까지 보이고, 버튼 · AI 카드는 아래로 가려져요
+            minSheetHeight: 150,
+            contentMinHeight: 420,
+            map: { coveredBottom in
+                TripDayMap(day: model.currentDay, scope: mapScope, bottomInset: coveredBottom + 10, showsEmptyHint: false)
+            },
+            overlay: {
+                // 요약 · 축척 — 시트 바로 위 칸에 얹어 시트를 따라 움직여요
                 Color.clear
-                    .frame(height: 330)
                     .overlay(alignment: .top) {
                         CourseSummary(places: model.currentDay?.places.map(\.place) ?? [])
                             .padding(.top, 2)
                     }
-                    .overlay(alignment: .bottomLeading) {
-                        MapScaleView(scope: mapScope)
+                    .overlay {
+                        if model.currentDay?.places.isEmpty ?? true {
+                            Text("담은 장소가 지도에 표시돼요")
+                                .font(.egCaption)
+                                .foregroundStyle(Color.EG.textSecondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Capsule().fill(Color.EG.surface.opacity(0.94)))
+                                .overlay(Capsule().strokeBorder(Color.EG.lineSoft, lineWidth: 1.5))
+                                .padding(.top, 60)
+                        }
+                    }
+                    // 축척은 오른쪽 — 왼쪽 아래 애플 지도 로고와 안 겹치게
+                    .overlay(alignment: .bottomTrailing) {
+                        MapScaleView(alignment: .trailing, scope: mapScope)
                             .mapControlVisibility(.visible)
-                            .padding(.leading, 16)
+                            .padding(.trailing, 16)
                             .padding(.bottom, 34)
                     }
-                    .allowsHitTesting(false)
-                sheet(trip)
-            }
-        }
+            },
+            sheet: { handle in sheet(trip, handle: handle) }
+        )
         .mapScope(mapScope)
         .background(Color.EG.background)
     }
@@ -203,9 +219,11 @@ struct TripDetailView: View {
 
     // MARK: - 아래 시트
 
-    private func sheet(_ trip: TripDetail) -> some View {
+    private func sheet(_ trip: TripDetail, handle: SheetDragHandle) -> some View {
         VStack(alignment: .leading, spacing: 12) {
+            // 제목 줄을 끌어 시트 높이를 바꿔요
             header(trip)
+                .sheetDragHandle(handle)
             dayTabs
             stopList
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -566,6 +584,10 @@ private struct StopRow: View {
 struct TripDayMap: View {
     let day: TripDay?
     let scope: Namespace.ID
+    /// 아래 시트가 가리는 높이 — 그 위에 코스를 맞춰요
+    var bottomInset: CGFloat = 100
+    /// 장소가 없을 때 지도 가운데 안내. 일정 상세는 시트를 따라 움직이게 밖에서 따로 그려요
+    var showsEmptyHint: Bool = true
     @State private var position: MapCameraPosition = .automatic
     /// 구간 라벨을 화면 길이로 거르려고 기억 — 지도 1포인트(MKMapPoint)당 화면 포인트
     @State private var screenPerMapPoint: Double = 0
@@ -619,9 +641,9 @@ struct TripDayMap: View {
         .mapControls { }
         // 위는 버튼·요약, 아래는 시트에 가리므로 그 사이에 코스를 맞춤
         .safeAreaPadding(.top, 128)
-        .safeAreaPadding(.bottom, 100)
+        .safeAreaPadding(.bottom, bottomInset)
         .overlay {
-            if places.isEmpty {
+            if places.isEmpty && showsEmptyHint {
                 Text("담은 장소가 지도에 표시돼요")
                     .font(.egCaption)
                     .foregroundStyle(Color.EG.textSecondary)

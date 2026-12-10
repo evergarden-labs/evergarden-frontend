@@ -28,19 +28,19 @@ struct NearbyPlacesView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            NearbyMap(stops: model.stops, recommended: Array(model.visible.prefix(NearbyMap.maxDots)),
-                      selected: model.selected, nearest: model.nearestStop(to:))
-                .frame(height: 390)
-                .ignoresSafeArea(edges: .top)
-
-            VStack(spacing: 0) {
-                Color.clear
-                    .frame(height: 300)
-                    .allowsHitTesting(false)
-                sheet
-            }
-        }
+        // 시트는 손잡이 · 제목을 끌어 지도 위로 펼치거나 내릴 수 있어요 (ResizableMapSheet)
+        ResizableMapSheet(
+            defaultTop: 300,
+            minTop: 56,
+            // 접어도 제목 · 분류 · '추가' 버튼은 남아요 (목록만 줄어요)
+            minSheetHeight: 250,
+            map: { coveredBottom in
+                NearbyMap(stops: model.stops, recommended: Array(model.visible.prefix(NearbyMap.maxDots)),
+                          selected: model.selected, nearest: model.nearestStop(to:), bottomInset: coveredBottom + 10)
+            },
+            overlay: { EmptyView() },
+            sheet: { handle in sheet(handle: handle) }
+        )
         .background(Color.EG.background)
         .overlay(alignment: .topLeading) { topBar }
         .toolbar(.hidden, for: .navigationBar)
@@ -98,9 +98,10 @@ struct NearbyPlacesView: View {
 
     // MARK: - 아래 시트
 
-    private var sheet: some View {
+    private func sheet(handle: SheetDragHandle) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 10) {
+                // 제목 줄을 끌어 시트 높이를 바꿔요
                 HStack(alignment: .firstTextBaseline) {
                     Text("주변 추천 장소")
                         .font(.egDisplay(24, relativeTo: .title2))
@@ -112,6 +113,7 @@ struct NearbyPlacesView: View {
                         .foregroundStyle(Color.EG.textSecondary)
                 }
                 .padding(.horizontal, 16)
+                .sheetDragHandle(handle)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -296,6 +298,8 @@ private struct NearbyMap: View {
     let recommended: [PlaceSummary]
     let selected: [PlaceSummary]
     let nearest: (PlaceSummary) -> (number: Int, title: String, meters: Double)?
+    /// 아래 시트가 가리는 높이 — 그 위에 지도를 맞춰요
+    var bottomInset: CGFloat = 80
 
     /// 점이 너무 많으면 지도가 덮여서 목록 앞쪽만
     static let maxDots = 15
@@ -342,7 +346,7 @@ private struct NearbyMap: View {
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls { }
         .safeAreaPadding(.top, 110)
-        .safeAreaPadding(.bottom, 80)
+        .safeAreaPadding(.bottom, bottomInset)
         .onAppear { reposition() }
         .accessibilityLabel("주변 5km 추천 장소 \(recommended.count)곳 지도")
     }
