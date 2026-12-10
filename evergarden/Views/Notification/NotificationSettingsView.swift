@@ -117,14 +117,13 @@ private struct NotificationSettingRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            // 바탕 없이 그림만 — 깔끔하게
             Image(setting.type.iconName)
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()
-                .frame(width: 34, height: 34)
+                .frame(width: 40, height: 40)
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(setting.type.iconBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 3) {

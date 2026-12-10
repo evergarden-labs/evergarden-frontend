@@ -192,6 +192,10 @@ nonisolated enum CapsuleArt {
     static let seed = "capsule_jar_seed"
     static let sprout = "capsule_jar_sprout"
     static let grown = "notif_capsule_open"
+    /// 같은 병의 배경 없는 그림 — 봉인 중 화면 · 알림 아이콘처럼 바탕 위에 병만 올릴 때
+    static let seedClear = "capsule_jar_seed_clear"
+    static let sproutClear = "capsule_jar_sprout_clear"
+    static let grownClear = "capsule_jar_grown_clear"
 }
 
 nonisolated extension TimeCapsuleSummary {
@@ -213,6 +217,14 @@ nonisolated extension TimeCapsuleSummary {
         switch status {
         case .unlockable, .opened: CapsuleArt.grown
         case .sealed: (waitedFraction() ?? 0.5) < 0.5 ? CapsuleArt.seed : CapsuleArt.sprout
+        }
+    }
+
+    /// 배경 없는 병 그림 (봉인 중 화면)
+    var jarClearImage: String {
+        switch status {
+        case .unlockable, .opened: CapsuleArt.grownClear
+        case .sealed: (waitedFraction() ?? 0.5) < 0.5 ? CapsuleArt.seedClear : CapsuleArt.sproutClear
         }
     }
 }
