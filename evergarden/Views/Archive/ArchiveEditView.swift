@@ -26,6 +26,9 @@ struct ArchiveEditView: View {
     /// 남이 내가 고른 사진 · 스티커를 바꿨다는 알림 (잠깐 보여요)
     @State private var conflict: ArchiveDetailModel.RemoteNotice?
     @FocusState private var captionFocused: Bool
+    /// 사진 도구 줄의 '캡션'을 눌러 키보드 위 입력칸을 연 상태
+    @State private var editingCaption = false
+    @State private var toolbarSize = CGSize(width: 240, height: 40)
     @Environment(\.dismiss) private var dismiss
 
     private let background = Color(hex: "#EDE6DA")
@@ -43,6 +46,8 @@ struct ArchiveEditView: View {
     private var archive: ArchiveDetailModel { editor.archive }
 
     var body: some View {
+        // 사진 · 스티커를 골라도 아래 칸이 새로 생기지 않아요 — 쪽 크기가 흔들리지 않게
+        // 사진 도구는 쪽 위 사진 옆에, 캡션 입력은 키보드 바로 위에 떠요
         VStack(spacing: 0) {
             header
             if editor.isPreviewing {
@@ -58,16 +63,14 @@ struct ArchiveEditView: View {
                 .overlay(alignment: .top) { liveBanner }
             pageControls
                 .padding(.vertical, 8)
-            if editor.selected != nil {
-                tools
-            } else if editor.selectedSticker != nil {
-                stickerTools
-            } else if editor.showsStickerDrawer {
+            if editor.showsStickerDrawer {
                 stickerDrawer
             }
             bottomBar
         }
         .background(background.ignoresSafeArea())
+        // 키보드가 올라와도 쪽은 그대로 — 캡션 입력칸만 키보드 위로 (아래 overlay)
+        .ignoresSafeArea(.keyboard)
         .overlay(alignment: .bottom) {
             if showUploadCard {
                 ArchiveUploadCard(upload: archive.upload,
@@ -82,7 +85,14 @@ struct ArchiveEditView: View {
         .animation(.easeOut(duration: 0.2), value: editor.selectedId)
         .animation(.easeOut(duration: 0.2), value: editor.selectedStickerId)
         .animation(.easeOut(duration: 0.2), value: editor.showsStickerDrawer)
+        .animation(.easeOut(duration: 0.2), value: editingCaption)
         .egToast($toast)
+        .overlay(alignment: .bottom) {
+            if editingCaption, let item = editor.selected {
+                captionBar(item)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .egConfirm(isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }),
                    title: confirmRemove?.media.type == .video ? "이 영상을 아카이브에서 뺄까요?" : "이 사진을 아카이브에서 뺄까요?",
                    message: "사진 파일은 남아 있어요.\n캡션과 자리는 사라져요.",
@@ -90,11 +100,20 @@ struct ArchiveEditView: View {
             guard let item = confirmRemove else { return }
             Task { await editor.remove(item) }
         }
-        .onChange(of: editor.selectedId) { _, _ in
+        .onChange(of: editor.selectedId) { old, _ in
+            // 캡션을 쓰다가 다른 사진을 고르면 쓰던 사진에 저장해요
+            if editingCaption, let old, let item = archive.items.first(where: { $0.itemId == old }) {
+                let text = caption
+                Task { await editor.saveCaption(item, text) }
+            }
+            editingCaption = false
             caption = editor.selected?.caption ?? ""
         }
         .onChange(of: captionFocused) { _, focused in
-            if !focused { saveCaption() }
+            if !focused {
+                saveCaption()
+                editingCaption = false
+            }
         }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
@@ -274,6 +293,15 @@ struct ArchiveEditView: View {
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .coordinateSpace(.named(FreeItem.space))
+            .overlayPreferenceValue(SelectedItemBoundsKey.self) { anchor in
+                GeometryReader { proxy in
+                    if let anchor, let item = editor.selected, !editor.isPreviewing {
+                        itemToolbar(item)
+                            .onGeometryChange(for: CGSize.self) { $0.size } action: { toolbarSize = $0 }
+                            .position(toolbarPosition(around: proxy[anchor], in: proxy.size))
+                    }
+                }
+            }
         }
         .aspectRatio(ArchivePaging.pageAspect, contentMode: .fit)
     }
@@ -309,125 +337,122 @@ struct ArchiveEditView: View {
         .accessibilityLabel(label)
     }
 
-    // MARK: - 고른 사진 도구
+    // MARK: - 고른 사진 도구 (쪽 위에 떠요)
 
-    @ViewBuilder
-    private var tools: some View {
-        if let item = editor.selected {
-            let busy = editor.saveState == .saving
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
-                    ArchiveMediaThumb(media: item.media)
-                        .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(ink, lineWidth: 1.5))
-                    VStack(alignment: .trailing, spacing: 4) {
-                        TextField(editor.theme == .book ? "이 쪽의 이야기" : "캡션을 적어 보세요", text: $caption,
-                                  axis: .vertical)
-                            .font(.egBody(14))
-                            .lineLimit(editor.theme == .book ? 2...3 : 1...2)
-                            .focused($captionFocused)
-                            .submitLabel(.done)
-                            .onChange(of: caption) { _, text in
-                                if text.count > ArchiveLayoutLimit.caption {
-                                    caption = String(text.prefix(ArchiveLayoutLimit.caption))
-                                }
-                                if text.contains("\n") {
-                                    caption = text.replacingOccurrences(of: "\n", with: "")
-                                    captionFocused = false
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(.white))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(ink.opacity(0.5), lineWidth: 1.5))
-                        Text("\(caption.count)/\(ArchiveLayoutLimit.caption)")
-                            .font(.egBody(11))
-                            .foregroundStyle(ink.opacity(0.6))
-                            .monospacedDigit()
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    if item.media.type == .image {
-                        toolButton(item.isCover ? "★ 대표" : "☆ 대표", active: item.isCover) {
-                            await editor.makeCover(item)
-                        }
-                        .accessibilityLabel(item.isCover ? "대표 사진이에요" : "대표 사진으로 정하기")
-                    }
-                    if editor.isFreeLayout {
-                        let page = editor.pageIndex(of: item)
-                        toolButton("‹ 쪽", enabled: page > 0) { await editor.moveToPage(item, by: -1) }
-                            .accessibilityLabel("앞 쪽으로 옮기기")
-                        toolButton("쪽 ›", enabled: page < ArchiveLayoutLimit.maxPage) { await editor.moveToPage(item, by: 1) }
-                            .accessibilityLabel("다음 쪽으로 옮기기")
-                        toolButton("맨 앞") { await editor.bringToFront(item, front: true) }
-                    } else {
-                        let position = editor.readingPosition(of: item)
-                        toolButton("‹ 앞으로", enabled: position.index > 0) { await editor.moveInOrder(item, by: -1) }
-                        toolButton("뒤로 ›", enabled: position.index < position.count - 1) {
-                            await editor.moveInOrder(item, by: 1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Button { confirmRemove = item } label: {
-                        Text("빼기")
-                            .font(.egBody(13, .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(Capsule().fill(Color(hex: "#E07A72")))
-                            .overlay(Capsule().stroke(ink, lineWidth: 1.5))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .disabled(busy)
-
-                Text(hint)
-                    .font(.egBody(11))
-                    .foregroundStyle(ink.opacity(0.65))
-                    .fixedSize(horizontal: false, vertical: true)
+    /// 고른 사진 바로 아래에 붙는 작은 도구 줄. 자리가 없으면 위, 그래도 없으면 사진 안쪽 아래
+    private func itemToolbar(_ item: ArchiveItem) -> some View {
+        HStack(spacing: 2) {
+            barButton("text.bubble", "캡션") {
+                editingCaption = true
             }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(panel))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(ink, lineWidth: 2))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            if editor.isFreeLayout {
+                let page = editor.pageIndex(of: item)
+                barButton("chevron.left", "앞 쪽", enabled: page > 0) { await editor.moveToPage(item, by: -1) }
+                    .accessibilityLabel("앞 쪽으로 옮기기")
+                barButton("chevron.right", "다음 쪽", enabled: page < ArchiveLayoutLimit.maxPage) {
+                    await editor.moveToPage(item, by: 1)
+                }
+                .accessibilityLabel("다음 쪽으로 옮기기")
+                // 대표(☆) · 빼기(✕)는 사진 모서리 손잡이에 있어요
+            } else {
+                let position = editor.readingPosition(of: item)
+                barButton("chevron.left", "앞으로", enabled: position.index > 0) { await editor.moveInOrder(item, by: -1) }
+                    .accessibilityLabel("앞 칸과 자리 바꾸기")
+                barButton("chevron.right", "뒤로", enabled: position.index < position.count - 1) {
+                    await editor.moveInOrder(item, by: 1)
+                }
+                .accessibilityLabel("뒤 칸과 자리 바꾸기")
+                if item.media.type == .image {
+                    barButton(item.isCover ? "star.fill" : "star", "대표", active: item.isCover) { await editor.makeCover(item) }
+                        .accessibilityLabel(item.isCover ? "대표 사진이에요" : "대표 사진으로 정하기")
+                }
+                barButton("trash", "빼기", tint: Color(hex: "#FFB4AC")) { confirmRemove = item }
+            }
         }
+        .padding(4)
+        // 도구 줄 빈 곳을 눌러도 아래 쪽이 눌려 선택이 풀리지 않게 (바탕에만 걸어 버튼은 그대로)
+        .background(Capsule().fill(Color(hex: "#3B2A1E").opacity(0.94)).onTapGesture {})
+        .overlay(Capsule().stroke(Color(hex: "#FFF6E8").opacity(0.6), lineWidth: 1.5).allowsHitTesting(false))
+        .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+        .disabled(editor.saveState == .saving)
+        .fixedSize()
     }
 
-    private var hint: String {
-        switch editor.theme {
-        case .polaroid, .scrapbook:
-            return "끌어서 옮기기 · 모서리로 크기 · 위 손잡이로 회전 · ☆로 대표 사진 · 맨 앞으로 겹친 사진 위로"
-        case .album:
-            return "칸을 눌러 고르기 · 앞으로/뒤로 다른 칸과 바꾸기 · ☆로 대표 사진 · 사진은 칸에 맞춰져요"
-        case .book:
-            return "한 쪽에 한 장 · 앞으로/뒤로 쪽 순서 바꾸기 · ☆로 대표 사진"
-        }
-    }
-
-    private func toolButton(_ title: String, active: Bool = false, enabled: Bool = true,
-                            action: @escaping () async -> Void) -> some View {
+    private func barButton(_ symbol: String, _ title: String, active: Bool = false, enabled: Bool = true,
+                           tint: Color = Color(hex: "#FFF6E8"), action: @escaping () async -> Void) -> some View {
         Button {
-            saveCaption()
             Task { await action() }
         } label: {
-            Text(title)
-                .font(.egBody(13, .bold))
-                .foregroundStyle(Color(hex: "#3B2A1E"))
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(Capsule().fill(active ? Color(hex: "#F9D58C") : .white))
-                .overlay(Capsule().stroke(ink, lineWidth: 1.5))
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                Text(title).font(.egBody(12, .bold))
+            }
+            .foregroundStyle(active ? Color(hex: "#3B2A1E") : tint)
+            .padding(.horizontal, 9)
+            .frame(height: 32)
+            .background(Capsule().fill(active ? Color(hex: "#F9D58C") : .clear))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
+        .opacity(enabled ? 1 : 0.35)
     }
 
-    // MARK: - 스티커 서랍 · 고른 스티커 도구
+    /// 도구 줄 자리 — 쪽 안에서만. 자유 배치는 사진 위아래 손잡이를 피해요
+    private func toolbarPosition(around rect: CGRect, in size: CGSize) -> CGPoint {
+        let w = toolbarSize.width, h = toolbarSize.height
+        let below = editor.isFreeLayout ? 30.0 : 8.0
+        let above = editor.isFreeLayout ? 46.0 : 8.0
+        let x = min(max(rect.midX, w / 2 + 4), size.width - w / 2 - 4)
+        let y: CGFloat
+        if rect.maxY + below + h <= size.height {
+            y = rect.maxY + below + h / 2
+        } else if rect.minY - above - h >= 0 {
+            y = rect.minY - above - h / 2
+        } else {
+            y = min(rect.maxY - h / 2 - 10, size.height - h / 2 - 4)
+        }
+        return CGPoint(x: x, y: y)
+    }
+
+    /// 캡션 입력 — 키보드 바로 위에 떠요. 다 쓰면 완료 · 키보드 내리기 · 다른 곳 누르기로 저장
+    private func captionBar(_ item: ArchiveItem) -> some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            VStack(alignment: .trailing, spacing: 4) {
+                TextField(editor.theme == .book ? "이 쪽의 이야기" : "캡션을 적어 보세요", text: $caption, axis: .vertical)
+                    .font(.egBody(15))
+                    .lineLimit(1...3)
+                    .focused($captionFocused)
+                    .submitLabel(.done)
+                    .onChange(of: caption) { _, text in
+                        if text.count > ArchiveLayoutLimit.caption {
+                            caption = String(text.prefix(ArchiveLayoutLimit.caption))
+                        }
+                        if text.contains("\n") {
+                            caption = text.replacingOccurrences(of: "\n", with: "")
+                            captionFocused = false
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(.white))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(ink.opacity(0.5), lineWidth: 1.5))
+                Text("\(caption.count)/\(ArchiveLayoutLimit.caption)")
+                    .font(.egBody(11))
+                    .foregroundStyle(ink.opacity(0.6))
+                    .monospacedDigit()
+            }
+            Button("완료") { captionFocused = false }
+                .buttonStyle(.eg(.confirm, size: .small))
+                .padding(.bottom, 20)
+        }
+        .padding(EdgeInsets(top: 12, leading: 16, bottom: 10, trailing: 16))
+        .background(panel)
+        .overlay(alignment: .top) { Rectangle().fill(ink).frame(height: 2) }
+        .onAppear { captionFocused = true }
+    }
+
+    // MARK: - 스티커 서랍
 
     private var stickerDrawer: some View {
         VStack(spacing: 10) {
@@ -487,69 +512,6 @@ struct ArchiveEditView: View {
         .padding(.horizontal, 14)
         .padding(.bottom, 8)
         .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-
-    @ViewBuilder
-    private var stickerTools: some View {
-        if let decoration = editor.selectedSticker, let sticker = decoration.sticker {
-            let busy = editor.saveState == .saving
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    PixelArt(sticker.imageName)
-                        .frame(width: sticker.naturalSize.width * 1.3, height: sticker.naturalSize.height * 1.3)
-                        .frame(width: 40, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: "#FFFAF2")))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: "#E2D3C1"), lineWidth: 2))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(sticker.name) 스티커")
-                            .font(.egBody(14, .bold))
-                            .foregroundStyle(Color(hex: "#3B2A1E"))
-                        if let by = stickerAuthor(decoration) {
-                            Text(by)
-                                .font(.egBody(12))
-                                .foregroundStyle(ink.opacity(0.75))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    stickerButton("맨 앞으로", color: Color(hex: "#4A3426")) { await editor.stickerToFront(decoration) }
-                    stickerButton("떼기", color: Color(hex: "#B3261E")) { await editor.removeSticker(decoration) }
-                }
-                .disabled(busy)
-                Text("끌어서 옮기기 · 모서리로 크기 · 위 손잡이로 회전 · 사진과 달리 캡션은 없어요")
-                    .font(.egBody(12))
-                    .foregroundStyle(ink.opacity(0.75))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 18).fill(panel))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(ink, lineWidth: 2))
-            .padding(.horizontal, 14)
-            .padding(.bottom, 8)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-    }
-
-    /// 함께 만드는 아카이브에서 누가 붙였는지 — 함께하는 사람 목록에 있을 때만
-    private func stickerAuthor(_ decoration: ArchiveDecoration) -> String? {
-        guard let detail = archive.detail, detail.collaborationStatus != .none,
-              let member = detail.collaborators.first(where: { $0.userId == decoration.createdByUserId })
-        else { return nil }
-        return "\(member.nickname)님이 붙였어요"
-    }
-
-    private func stickerButton(_ title: String, color: Color, action: @escaping () async -> Void) -> some View {
-        Button { Task { await action() } } label: {
-            Text(title)
-                .font(.egBody(13, .bold))
-                .foregroundStyle(color)
-                .padding(.horizontal, 12)
-                .frame(height: 40)
-                .background(Capsule().fill(Color(hex: "#FFFAF2")))
-                .overlay(Capsule().stroke(ink, lineWidth: 2))
-                .background(Capsule().fill(ink).offset(y: 3))
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - 아래 버튼
