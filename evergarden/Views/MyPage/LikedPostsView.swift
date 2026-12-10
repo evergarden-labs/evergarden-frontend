@@ -110,7 +110,7 @@ struct LikedPostsView: View {
                         Button("커뮤니티 둘러보기") { selectTab(.community) }
                             .buttonStyle(.eg(.primary, size: .medium))
                     }
-                    .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                    .padding(.top, egEmptyStateTop)
                 } else {
                     LazyVStack(spacing: 12) {
                         ForEach(model.posts) { post in

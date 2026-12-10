@@ -164,7 +164,7 @@ struct MyPostsView: View {
                         Button("첫 게시물 올리기") { showCompose = true }
                             .buttonStyle(.eg(.primary, size: .medium))
                     }
-                    .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                    .padding(.top, egEmptyStateTop)
                 } else {
                     VStack(spacing: 14) {
                         totals

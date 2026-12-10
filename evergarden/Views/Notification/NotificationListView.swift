@@ -164,7 +164,7 @@ struct NotificationListView: View {
             if model.items.isEmpty {
                 EGEmptyStateView(title: "아직 알림이 없어요",
                                  message: "공동 편집 초대나 타임캡슐 소식이 오면 여기에 모여요.")
-                    .containerRelativeFrame(.vertical)
+                    .padding(.top, egEmptyStateTop)
             }
             LazyVStack(spacing: 10) {
                 ForEach(model.items) { item in
