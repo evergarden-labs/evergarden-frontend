@@ -378,17 +378,19 @@ private struct CapsuleRow: View {
         return capsule.sender.map { "\($0.nickname)님이 보냄" }
     }
 
-    /// 열어본 캡슐은 첫 사진, 없으면 유리병
+    /// 열어본 캡슐은 첫 사진(둥근 틀), 없으면 배경 없는 유리병
     private var jar: some View {
         AsyncImage(url: capsule.thumbnailUrl) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFill()
+                    .frame(width: 58, height: 74)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             } else {
-                Image(capsule.jarImage).resizable().interpolation(.none).scaledToFill()
+                Image(capsule.jarClearImage).resizable().interpolation(.none).scaledToFit()
+                    .frame(width: 58, height: 74)
             }
         }
         .frame(width: 58, height: 74)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     /// "2030.01.01 · D-1130" / "2026.11.29 열림" / "해운대해수욕장 근처에서" / "2026.06.10 열어봄"
