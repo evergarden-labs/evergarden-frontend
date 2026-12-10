@@ -72,12 +72,11 @@ struct GardenView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
             if let error = model.error {
-                EGErrorStateView(error: error, retry: { Task { await model.load() } })
-                    .padding(20)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.EG.surface))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
+                // 정원 그림은 그대로 두고 아래쪽에 작게
+                EGErrorBanner(error: error, retry: { Task { await model.load() } })
                     .padding(.horizontal, 16)
-                    .frame(maxHeight: .infinity)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, Self.bottomInset)
             }
         case .loaded:
             Group {

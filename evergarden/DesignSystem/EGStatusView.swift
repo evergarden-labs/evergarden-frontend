@@ -38,14 +38,14 @@ struct EGErrorStateView: View {
         }
     }
 
-    private struct Content {
+    struct Content {
         let tint: Color
         let title: String
         let message: String
         let canRetry: Bool
     }
 
-    private static func content(for kind: APIError.Kind, serverMessage: String?) -> Content {
+    static func content(for kind: APIError.Kind, serverMessage: String?) -> Content {
         switch kind {
         case .network:
             return Content(tint: .EG.infoTint, title: "인터넷 연결이 끊겼어요",
@@ -63,6 +63,47 @@ struct EGErrorStateView: View {
             return Content(tint: .EG.errorTint, title: "잠시 문제가 생겼어요",
                            message: serverMessage ?? "저희 쪽 문제예요. 잠시 후\n다시 시도해 주세요.", canRetry: true)
         }
+    }
+}
+
+// MARK: - 작은 오류 띠
+
+/// 배경을 가리지 않는 작은 오류 카드 — 정원처럼 그림이 바탕인 화면의 아래쪽에 띄워요
+struct EGErrorBanner: View {
+    let error: APIError
+    var retry: (() -> Void)? = nil
+
+    var body: some View {
+        let content = EGErrorStateView.content(for: error.kind, serverMessage: error.serverError?.message)
+        HStack(spacing: 12) {
+            Image(systemName: error.kind == .network ? "wifi.exclamationmark" : "exclamationmark.triangle")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Color.EG.textTitle)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(content.tint))
+                .overlay(Circle().strokeBorder(Color.EG.outline, lineWidth: 2))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(content.title)
+                    .font(.egBody(15, .bold))
+                    .foregroundStyle(Color.EG.textTitle)
+                // 인터넷 끊김은 카드에 맞게 짧게
+                Text(error.kind == .network ? "와이파이나 데이터를 확인해 주세요." : content.message.replacingOccurrences(of: "\n", with: " "))
+                    .font(.egBody(12))
+                    .foregroundStyle(Color.EG.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if content.canRetry, let retry {
+                Button("다시 시도", action: retry)
+                    .buttonStyle(.eg(.primary, size: .small))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.EG.surface))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
     }
 }
 
