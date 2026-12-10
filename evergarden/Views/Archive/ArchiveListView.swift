@@ -136,8 +136,8 @@ struct ArchiveListView: View {
                 if model.searchQuery != nil { searchSummary }
                 ForEach(model.shelves) { theme in
                     let items = model.archives(in: theme)
-                    // 검색 중엔 결과가 있는 칸만
-                    if model.searchQuery == nil || !items.isEmpty {
+                    // 아카이브가 있는 칸만 — 테마 칩을 골랐을 땐 비어 있어도 그 칸 하나는 보여요 (검색 중엔 결과 있는 칸만)
+                    if !items.isEmpty || (model.themeFilter != nil && model.searchQuery == nil) {
                         ArchiveShelf(theme: theme, archives: items)
                     }
                 }
