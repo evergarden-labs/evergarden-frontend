@@ -128,6 +128,30 @@ nonisolated struct TimeCapsuleCreateRequest: Encodable, Sendable {
     var recipientUserId: Int64? = nil
 }
 
+/// 카카오 로컬로 찾은 생활 장소 — 아파트 · 학교 · 가게 · 주소 (GET /places/local-search)
+nonisolated struct LocalPlace: Codable, Hashable, Sendable, Identifiable {
+    let name: String
+    /// 도로명, 없으면 지번
+    let address: String
+    /// 카카오 분류 마지막 단계("아파트", "카페"). 주소로 찾았으면 nil
+    let category: String?
+    let lat: Double
+    let lng: Double
+
+    var id: String { "\(name)|\(lat)|\(lng)" }
+}
+
+nonisolated extension APIRequest where Payload == [LocalPlace], Meta == EmptyMeta {
+    /// 캡슐 열릴 장소 찾기 — 카카오맵 검색과 같은 결과 (관광지 목록엔 없는 곳까지). 기준 좌표가 있으면 함께
+    static func searchLocalPlaces(query: String, near: (lat: Double, lng: Double)? = nil) -> Self {
+        .get("/places/local-search", query: .optional([
+            ("query", query),
+            ("lat", near.map { String($0.lat) }),
+            ("lng", near.map { String($0.lng) }),
+        ]))
+    }
+}
+
 nonisolated extension APIRequest where Payload == TimeCapsuleDetail, Meta == EmptyMeta {
     /// 봉인하고 묻기 — 만든 직후는 SEALED (TC-01)
     static func createTimeCapsule(_ body: TimeCapsuleCreateRequest) -> Self {

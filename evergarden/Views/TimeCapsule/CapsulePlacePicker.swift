@@ -3,7 +3,7 @@
 //  evergarden
 //
 //  타임캡슐이 열릴 장소 고르기 (TC-01 · TC-04)
-//  - 이름으로 찾기(GET /places/search) → 고르면 지도에 핀과 반경
+//  - 이름 · 주소로 찾기(GET /places/local-search, 카카오맵과 같은 결과 — 아파트 · 학교 · 가게까지) → 고르면 지도에 핀과 반경
 //  - 지도를 눌러 핀을 옮기거나 '지금 위치로'
 //  - 이름은 고친 그대로 저장돼요(placeName, 60자). 비워 두면 '정해 둔 장소'로 보여요
 //
@@ -17,7 +17,7 @@ struct CapsulePlacePicker: View {
 
     @State private var place: CapsulePlace?
     @State private var keyword = ""
-    @State private var results: [PlaceSummary] = []
+    @State private var results: [LocalPlace] = []
     @State private var searching = false
     @State private var searchMessage: String?
     @State private var locating = false
@@ -71,7 +71,7 @@ struct CapsulePlacePicker: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Color.EG.textSecondary)
             TextField("장소 이름", text: $keyword,
-                      prompt: Text("장소 이름으로 찾기").foregroundStyle(Color.EG.textPlaceholder))
+                      prompt: Text("장소 이름이나 주소로 찾기").foregroundStyle(Color.EG.textPlaceholder))
                 .font(.egBody(15))
                 .foregroundStyle(Color.EG.textTitle)
                 .focused($searchFocused)
@@ -104,9 +104,11 @@ struct CapsulePlacePicker: View {
         searchMessage = nil
         defer { searching = false }
         do {
-            let page = try await APIClient.shared.page(.searchPlaces(keyword: String(text.prefix(50)), size: 30))
-            results = page.items
-            if page.items.isEmpty { searchMessage = "'\(text)'(으)로 찾은 장소가 없어요. 지도를 눌러 직접 골라도 돼요." }
+            // 이미 고른 곳이 있으면 그 근처를 먼저
+            let near = place.map { (lat: $0.lat, lng: $0.lng) }
+            let found = try await APIClient.shared.data(.searchLocalPlaces(query: String(text.prefix(50)), near: near))
+            results = found
+            if found.isEmpty { searchMessage = "'\(text)'(으)로 찾은 장소가 없어요. 지도를 눌러 직접 골라도 돼요." }
         } catch let error as APIError {
             if error.kind != .cancelled { searchMessage = error.userMessage }
         } catch {}
@@ -125,7 +127,7 @@ struct CapsulePlacePicker: View {
                         .multilineTextAlignment(.center)
                         .padding(30)
                 } else if results.isEmpty {
-                    Text("찾을 장소 이름을 적고 검색을 눌러 주세요")
+                    Text("장소 이름이나 주소를 적고 검색을 눌러 주세요")
                         .font(.egBody(14))
                         .foregroundStyle(Color.EG.textSecondary)
                         .padding(.top, 30)
@@ -137,13 +139,22 @@ struct CapsulePlacePicker: View {
                                 .font(.system(size: 22))
                                 .foregroundStyle(Color(hex: "#C2554B"))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(result.title)
-                                    .font(.egBody(15, .bold))
-                                    .foregroundStyle(Color.EG.textTitle)
-                                    .lineLimit(1)
-                                Text(result.region.name)
+                                HStack(spacing: 6) {
+                                    Text(result.name)
+                                        .font(.egBody(15, .bold))
+                                        .foregroundStyle(Color.EG.textTitle)
+                                        .lineLimit(1)
+                                    if let category = result.category {
+                                        Text(category)
+                                            .font(.egBody(11))
+                                            .foregroundStyle(Color.EG.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Text(result.address)
                                     .font(.egBody(12))
                                     .foregroundStyle(Color.EG.textSecondary)
+                                    .lineLimit(1)
                             }
                             Spacer()
                         }
@@ -159,8 +170,8 @@ struct CapsulePlacePicker: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
-    private func pick(_ result: PlaceSummary) {
-        place = CapsulePlace(lat: result.lat, lng: result.lng, name: String(result.title.prefix(TimeCapsuleCreateModel.titleLimit)))
+    private func pick(_ result: LocalPlace) {
+        place = CapsulePlace(lat: result.lat, lng: result.lng, name: String(result.name.prefix(TimeCapsuleCreateModel.titleLimit)))
         results = []
         searchMessage = nil
         searchFocused = false

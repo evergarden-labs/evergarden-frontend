@@ -87,4 +87,6 @@ nonisolated struct APIErrorCode: RawRepresentable, Hashable, Sendable, Decodable
     // MARK: 500 · 503 — 서버 오류
     static let internalError = Self("INTERNAL_ERROR")
     static let tourAPIUnavailable = Self("TOUR_API_UNAVAILABLE")
+    /// 캡슐 장소 찾기 — 카카오 로컬이 응답하지 않음
+    static let placeSearchUnavailable = Self("PLACE_SEARCH_UNAVAILABLE")
 }
