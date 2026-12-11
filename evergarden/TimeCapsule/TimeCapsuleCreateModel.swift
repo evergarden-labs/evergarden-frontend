@@ -44,7 +44,8 @@ final class TimeCapsuleCreateModel {
     }
     var unlockType: CapsuleUnlockType = .date
     /// 기본은 1년 뒤
-    var unlockDate: Date = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
+    /// 기본은 고를 수 있는 가장 가까운 날(내일) — 오늘은 서버가 받지 않아요
+    var unlockDate: Date = Calendar.current.date(byAdding: .day, value: 1, to: DateOnly.today.startOfDay()) ?? Date()
     var place: CapsulePlace?
     var radius = 300
 
