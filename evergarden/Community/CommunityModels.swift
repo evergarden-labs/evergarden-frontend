@@ -104,6 +104,8 @@ nonisolated struct PostDetail: Decodable, Hashable, Sendable, Identifiable {
     let deletedShare: [DeletedShare]?
     /// 좋아요 수가 바뀌어도 함께 바뀌어서 '수정됨' 표시에는 못 써요
     let updatedAt: Date?
+    /// 글에 직접 붙인 사진 (ADR-080). 붙인 순서대로, 촬영 위치는 빠져서 와요. 예전 서버는 안 보내요
+    let media: [Media]?
 
     var id: Int64 { postId }
 
@@ -148,6 +150,8 @@ nonisolated struct PostCreateBody: Encodable, Sendable {
     let archiveId: Int64?
     /// 코스를 공유하면 서버가 일정에서 뽑아요 — 그땐 nil
     let regionCodes: [String]?
+    /// 붙인 사진 (최대 10장, 사진만). 없으면 nil
+    let mediaIds: [Int64]?
 }
 
 nonisolated struct PostUpdateBody: Encodable, Sendable {

@@ -5,10 +5,11 @@
 //  게시물 쓰기 (COMM-04) — 디자인 캔버스 'PostCompose'
 //  위: 닫기 · 게시물 쓰기 · 올리기
 //  무엇을 공유할까요?(코스 · 아카이브 · 둘 다) → 고른 코스 · 아카이브 카드(바꾸기) →
-//  (코스 없이 올리면) 여행 지역 → 한마디 → 가져가면 어떻게 되는지 안내
+//  (코스 없이 올리면) 여행 지역 → 한마디 → 사진(10장까지) → 가져가면 어떻게 되는지 안내
 //  올리면 닫히고 피드 맨 위에 붙은 뒤 그 게시물 상세로 가요
 //  일정 상세의 공유 버튼으로 열면 그 코스를 골라 둔 채로 열려요
 //
+import PhotosUI
 import SwiftUI
 
 struct PostComposeView: View {
@@ -41,6 +42,7 @@ struct PostComposeView: View {
                     if model.needsRegion { regionSection }
                     label("한마디").padding(.top, 4)
                     editor
+                    photoSection
                     note
                     if let missing = model.missing, model.hasChanges {
                         Text(missing)
@@ -137,7 +139,10 @@ struct PostComposeView: View {
                 Task { await submit() }
             } label: {
                 if model.isPosting {
-                    ProgressView().tint(Color.EG.onButtonDisabled)
+                    HStack(spacing: 6) {
+                        ProgressView().tint(Color.EG.onButtonDisabled)
+                        if let progress = uploadProgress { Text(progress).monospacedDigit() }
+                    }
                 } else {
                     Text("올리기")
                 }
@@ -311,6 +316,99 @@ struct PostComposeView: View {
                 .monospacedDigit()
                 .foregroundStyle(model.isContentOver ? Color.EG.errorText : Color.EG.textSecondary)
         }
+    }
+
+    // MARK: - 사진
+
+    /// 올리는 중이면 "40%" (사진이 있을 때만)
+    private var uploadProgress: String? {
+        switch model.upload.phase {
+        case .preparing, .uploading: "\(Int((model.upload.progress * 100).rounded()))%"
+        default: nil
+        }
+    }
+
+    private var photoSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                label("사진")
+                Text("\(model.photos.count) / \(PostComposeModel.photoLimit) · 고르지 않아도 돼요")
+                    .font(.egBody(12))
+                    .foregroundStyle(Color.EG.textSecondary)
+                    .monospacedDigit()
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(model.photos, id: \.self) { item in
+                        photoTile(item)
+                    }
+                    if model.photos.count < PostComposeModel.photoLimit {
+                        PhotosPicker(selection: $model.photos, maxSelectionCount: PostComposeModel.photoLimit,
+                                     selectionBehavior: .ordered, matching: .images,
+                                     preferredItemEncoding: .current) {
+                            VStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 22, weight: .semibold))
+                                Text("사진 추가")
+                                    .font(.egBody(11, .bold))
+                            }
+                            .foregroundStyle(Color.EG.textSecondary)
+                            .frame(width: 76, height: 76)
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(Color(hex: "#A88E76"), style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
+                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .disabled(model.isPosting)
+                        .accessibilityLabel("사진 추가")
+                    }
+                }
+                .padding(.vertical, 6)
+                .padding(.trailing, 6)
+            }
+            .padding(.vertical, -6)
+        }
+        .padding(.top, 4)
+    }
+
+    private func photoTile(_ item: PhotosPickerItem) -> some View {
+        Group {
+            if let image = model.previews[item] {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.EG.surfaceMuted.overlay { ProgressView() }
+            }
+        }
+        .frame(width: 76, height: 76)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.EG.outline, lineWidth: 2))
+        .overlay(alignment: .topLeading) {
+            if model.photos.first == item {
+                Text("대표")
+                    .font(.egBody(10, .bold))
+                    .foregroundStyle(Color.EG.textBody)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color(hex: "#FAD889")))
+                    .overlay(Capsule().strokeBorder(Color.EG.outline, lineWidth: 1.5))
+                    .padding(5)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            Button { model.removePhoto(item) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.EG.outline))
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.isPosting)
+            .offset(x: 10, y: -10)
+            .accessibilityLabel("사진 빼기")
+        }
+        .accessibilityElement(children: .contain)
     }
 
     /// 디자인 아래 안내 — 고른 종류에 따라 문장이 바뀌어요

@@ -42,6 +42,8 @@ struct PostDetailView: View {
     @State private var importedArchive: ArchiveDetail?
     @State private var reporting: ReportTarget?
     @State private var openedAuthor: PostAuthor?
+    /// 크게 볼 사진 (mediaId)
+    @State private var viewerStart: Int64?
     @Environment(AppSession.self) private var appSession
     @Environment(\.dismiss) private var dismiss
     private var catalog: RegionCatalog { .shared }
@@ -55,6 +57,10 @@ struct PostDetailView: View {
         self.onUpdate = onUpdate
         self.onDelete = onDelete
         self.opensAuthor = opensAuthor
+    }
+
+    private struct PhotoStart: Identifiable {
+        let id: Int64
     }
 
     private var isMine: Bool {
@@ -84,6 +90,9 @@ struct PostDetailView: View {
         }
         .onChange(of: model.detail) { _, detail in
             if let detail { onUpdate(detail.summary) }
+        }
+        .fullScreenCover(item: Binding(get: { viewerStart.map(PhotoStart.init) }, set: { viewerStart = $0?.id })) { start in
+            ArchiveMediaViewer(media: model.detail?.media ?? [], startId: start.id)
         }
         .onChange(of: model.phase) { _, phase in
             if phase == .deleted { onDelete(model.postId, false) }
@@ -267,8 +276,12 @@ struct PostDetailView: View {
     @ViewBuilder
     private func detailBody(_ post: PostDetail) -> some View {
         authorRow(post.author, regions: post.regions, createdAt: post.createdAt)
-        let urls = photoURLs(post)
-        if !urls.isEmpty { photos(urls) }
+        if let media = post.media, !media.isEmpty {
+            PostPhotoPager(media: media) { viewerStart = $0.mediaId }
+        } else {
+            let urls = photoURLs(post)
+            if !urls.isEmpty { photos(urls) }
+        }
         contentText(post.content)
         reactions(commentCount: post.commentCount)
         shares(post)
@@ -642,6 +655,43 @@ private struct DeletedShareCard: View {
 }
 
 /// 꽉 채워 자르는 원격 사진. 실패하면 사진 기호
+/// 글에 붙인 사진 (ADR-080) — 옆으로 넘기고, 누르면 크게 봐요
+struct PostPhotoPager: View {
+    let media: [Media]
+    let onOpen: (Media) -> Void
+    @State private var current: Int64?
+
+    var body: some View {
+        TabView(selection: $current) {
+            ForEach(media) { item in
+                Button { onOpen(item) } label: {
+                    RemotePhoto(url: item.thumbnailUrl ?? item.url)
+                }
+                .buttonStyle(.plain)
+                .tag(Optional(item.mediaId))
+                .accessibilityLabel("사진 \((media.firstIndex(of: item) ?? 0) + 1) / \(media.count), 크게 보기")
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(height: 260)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            if media.count > 1 {
+                Text("\((media.firstIndex { $0.mediaId == current } ?? 0) + 1) / \(media.count)")
+                    .font(.egBody(12, .bold))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(.black.opacity(0.45)))
+                    .padding(10)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onAppear { if current == nil { current = media.first?.mediaId } }
+    }
+}
+
 struct RemotePhoto: View {
     let url: URL
 
