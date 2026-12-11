@@ -4,7 +4,8 @@
 //
 //  AI 순서 정리 미리보기 · PLAN-09 — 디자인 캔버스 '3 플래너 › AiRoute'
 //  - 위: 지금 순서(회색 점선)와 추천 순서(초록 실선)를 겹쳐 그린 지도 + 두 거리 비교
-//  - 아래 시트: 일자 탭 · 줄어드는 거리 · 추천 순서(원래 몇 번이었는지) · '그대로 둘게요' / '이 순서로 적용'
+//  - 아래 시트: 손잡이 · 제목을 끌어 지도 위로 펼치거나 내릴 수 있어요 (ResizableMapSheet, 일정 상세와 같아요)
+//    일자 탭 · 줄어드는 거리 · 추천 순서(원래 몇 번이었는지) · '그대로 둘게요' / '이 순서로 적용'
 //  적용은 보고 있는 날만. 일정 상세로 돌아가 '되돌리기' 토스트를 보여줌
 //
 import MapKit
@@ -55,18 +56,17 @@ struct AutoArrangeView: View {
     }
 
     private func content(_ plan: AutoArrangeModel.DayPlan) -> some View {
-        ZStack(alignment: .top) {
-            ArrangeMap(plan: plan)
-                .frame(height: 410)
-                .ignoresSafeArea(edges: .top)
-
-            VStack(spacing: 0) {
-                Color.clear
-                    .frame(height: 320)
-                    .allowsHitTesting(false)
-                sheet(plan)
-            }
-        }
+        ResizableMapSheet(
+            defaultTop: 320,
+            // 끝까지 펼쳐도 위 거리 비교 카드는 가리지 않게
+            minTop: 76,
+            // 접어도 제목 · 일자 탭 · 결과 · 버튼은 남아요 (목록만 줄어요)
+            minSheetHeight: 340,
+            contentMinHeight: 340,
+            map: { coveredBottom in ArrangeMap(plan: plan, bottomInset: coveredBottom + 10) },
+            overlay: { EmptyView() },
+            sheet: { handle in sheet(plan, handle: handle) }
+        )
         .background(Color.EG.background)
     }
 
@@ -124,7 +124,7 @@ struct AutoArrangeView: View {
 
     // MARK: - 아래 시트
 
-    private func sheet(_ plan: AutoArrangeModel.DayPlan) -> some View {
+    private func sheet(_ plan: AutoArrangeModel.DayPlan, handle: SheetDragHandle) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
@@ -143,6 +143,7 @@ struct AutoArrangeView: View {
                     .font(.egCaptionSmall)
                     .foregroundStyle(Color.EG.textSecondary)
             }
+            .sheetDragHandle(handle)
 
             if model.plans.count > 1 { dayTabs }
 
@@ -305,6 +306,8 @@ struct AutoArrangeView: View {
 
 private struct ArrangeMap: View {
     let plan: AutoArrangeModel.DayPlan
+    /// 시트가 처음 높이에서 가리는 아래쪽 — 경로가 시트 뒤에 숨지 않게
+    let bottomInset: CGFloat
     @State private var position: MapCameraPosition = .automatic
 
     var body: some View {
@@ -324,7 +327,7 @@ private struct ArrangeMap: View {
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .mapControls { }
         .safeAreaPadding(.top, 140)
-        .safeAreaPadding(.bottom, 100)
+        .safeAreaPadding(.bottom, bottomInset)
         .onAppear { reposition() }
         .onChange(of: plan.id) { _, _ in reposition() }
         .accessibilityLabel("\(plan.day.dayNumber)일차 AI 추천 순서 지도. 지금 \(GeoDistance.text(meters: plan.currentMeters)), 추천 \(GeoDistance.text(meters: plan.proposedMeters))")
