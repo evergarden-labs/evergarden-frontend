@@ -7,9 +7,13 @@
 //  - 코스는 내 일정에서, 아카이브는 내가 만든(OWNER) 것에서만 골라요. 남의 것은 서버가 403
 //  - 코스를 공유하면 지역은 서버가 일정에서 뽑고, 코스 없이 올리면 지역을 꼭 골라야 해요 (REGION_REQUIRED)
 //  - '둘 다'에서 코스를 고르면 연결된 아카이브를(반대도) 비어 있을 때 같이 채워 줘요
+//  - 사진을 10장까지 붙일 수 있어요 (ADR-080). 올리기를 누르면 먼저 올리고, 그 mediaId로 글을 올려요
 //
 import Foundation
+import ImageIO
 import Observation
+import PhotosUI
+import SwiftUI
 
 @Observable
 final class PostComposeModel {
@@ -35,6 +39,14 @@ final class PostComposeModel {
     var archive: ArchiveSummary?
     var regions: [RegionSummary] = []
     var content = ""
+    /// 붙일 사진 — 고른 순서 그대로
+    var photos: [PhotosPickerItem] = [] {
+        didSet { Task { await loadPreviews() } }
+    }
+    /// 고른 사진 미리보기 (작게 줄인 것)
+    private(set) var previews: [PhotosPickerItem: UIImage] = [:]
+    /// 사진 올리기 진행
+    let upload = ArchiveMediaUpload()
 
     /// 고르기 시트에 보여 줄 내 일정 · 내 아카이브
     private(set) var trips: [TripSummary] = []
@@ -48,6 +60,8 @@ final class PostComposeModel {
 
     static let maxContentLength = PostDetailModel.maxContentLength
     static let maxRegions = 5
+    /// 서버와 같은 한도 (ADR-080)
+    static let photoLimit = 10
     /// 목록을 끝까지 받되 너무 많으면 여기까지만 (고르기 시트용)
     private static let maxPages = 5
 
@@ -89,7 +103,11 @@ final class PostComposeModel {
         let courseChanged = course?.tripId != presetCourse?.tripId
         // 미리 고른 코스의 연결 아카이브를 자동으로 고른 것도 손대지 않은 걸로 봐요
         let archiveChanged = archive != nil && archive?.archiveId != presetCourse?.linkedArchiveId
-        return courseChanged || archiveChanged || !regions.isEmpty || !trimmedContent.isEmpty
+        return courseChanged || archiveChanged || !regions.isEmpty || !trimmedContent.isEmpty || !photos.isEmpty
+    }
+
+    func removePhoto(_ item: PhotosPickerItem) {
+        photos.removeAll { $0 == item }
     }
 
     // MARK: - 고르기
@@ -169,13 +187,30 @@ final class PostComposeModel {
         guard canPost else { return nil }
         isPosting = true
         defer { isPosting = false }
+
+        // 1. 사진 올리기 — 한 장도 못 올렸으면 글도 올리지 않아요 (사진 없이 올라가면 놀라니까)
+        var mediaIds: [Int64] = []
+        if !photos.isEmpty {
+            mediaIds = await upload.upload(photos)
+            if mediaIds.isEmpty {
+                if case .failed(let message) = upload.phase { transientMessage = message }
+                else { transientMessage = "사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요." }
+                return nil
+            }
+        }
+
+        // 2. 글 올리기
         let body = PostCreateBody(
             content: trimmedContent,
             tripId: kind.includesCourse ? course?.tripId : nil,
             archiveId: kind.includesArchive ? archive?.archiveId : nil,
-            regionCodes: needsRegion ? regions.map(\.code) : nil)
+            regionCodes: needsRegion ? regions.map(\.code) : nil,
+            mediaIds: mediaIds.isEmpty ? nil : mediaIds)
         do {
-            return try await client.data(.createPost(body))
+            let posted = try await client.data(.createPost(body))
+            let skipped = upload.skipped.count
+            if skipped > 0 { transientMessage = "사진 \(skipped)장은 넣지 못했어요" }
+            return posted
         } catch let error as APIError {
             guard error.kind != .cancelled else { return nil }
             switch error.code {
@@ -191,6 +226,8 @@ final class PostComposeModel {
                 transientMessage = "내가 만든 코스 · 아카이브만 공유할 수 있어요."
             case .regionRequired:
                 transientMessage = "코스 없이 올리려면 여행 지역을 골라 주세요."
+            case .mediaNotFound, .invalidMediaFormat:
+                transientMessage = "사진을 붙이지 못했어요. 사진을 다시 골라 주세요."
             default:
                 transientMessage = error.userMessage
             }
@@ -199,5 +236,29 @@ final class PostComposeModel {
             transientMessage = "잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요."
             return nil
         }
+    }
+
+    // MARK: - 사진 미리보기
+
+    private func loadPreviews() async {
+        let wanted = Set(photos)
+        previews = previews.filter { wanted.contains($0.key) }
+        for item in photos where previews[item] == nil {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = Self.thumbnail(data, maxPixel: 240) else { continue }
+            // 고르는 사이에 빠졌을 수 있어요
+            if photos.contains(item) { previews[item] = image }
+        }
+    }
+
+    private nonisolated static func thumbnail(_ data: Data, maxPixel: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 }
