@@ -80,7 +80,7 @@ struct RegionDetailView: View {
                     .background(Circle().fill(Color.EG.outline).offset(y: 3))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("여행 지도로 돌아가기")
+            .accessibilityLabel("방문 지역으로 돌아가기")
 
             Text(title)
                 .font(.egDisplay(26))

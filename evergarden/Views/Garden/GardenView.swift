@@ -206,7 +206,7 @@ struct GardenView: View {
 
     private var chips: some View {
         HStack(spacing: 8) {
-            chip("여행 지도", systemImage: "map") { path.append(.map) }
+            chip("방문 지역", systemImage: "map") { path.append(.map) }
             chip("도감", systemImage: "book.closed") { path.append(.collection) }
         }
     }

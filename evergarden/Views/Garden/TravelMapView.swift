@@ -3,7 +3,7 @@
 //  evergarden
 //
 //  정원 → 여행 지도 (MAP-01 · 02 · 03) — 디자인 캔버스 '여행 지도와 지역 인증'
-//  - 위: 뒤로 · '여행 지도' · 방문 n / 16 시·도
+//  - 위: 뒤로 · '방문 지역' · n / 16 시·도
 //  - 16개 시/도 칸: 다녀온 곳은 초록 + 새싹, 안 간 곳은 점선. 고른 칸은 빨간 테두리
 //  - 아래 판: 고른 지역 이름 · 인증 횟수 · 마지막 인증일 · 관광지 몇 곳(누르면 장소 상세)
 //    '자세히 보기' → 지역 상세(RegionDetailView: 이 지역 식물 · 분류별 장소 전체)
@@ -126,13 +126,13 @@ struct TravelMapView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("정원으로 돌아가기")
 
-            Text("여행 지도")
+            Text("방문 지역")
                 .font(.egDisplay(26))
                 .foregroundStyle(Color(hex: "#1F3A55"))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             if model.phase == .loaded {
-                Text("방문 \(model.visitedCount) / \(model.statuses.count) 시·도")
+                Text("\(model.visitedCount) / \(model.statuses.count) 시·도")
                     .font(.egBody(13, .bold))
                     .foregroundStyle(Color.EG.textBody)
                     .padding(.horizontal, 12)
