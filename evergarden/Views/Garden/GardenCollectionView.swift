@@ -4,7 +4,7 @@
 //
 //  정원 → 도감 (GARDEN-01) — 디자인 캔버스 '정원 도감'
 //  - 위: 뒤로 · '정원 도감' · n / 16 해금
-//  - 지역 칩: 전체 + 식물이 있는 시/도
+//  - 지역마다 식물이 하나뿐이라 지역 칩 없이 전체만 보여요
 //  - 3열 카드. 해금한 건 그림 · 이름 · 단계 점 · '부산 전용 · 다 자람' → 누르면 식물 상세
 //    아직인 건 그림자 실루엣 + '?' · '???' · '부산에서 해금' (누를 수 없어요)
 //
@@ -33,10 +33,9 @@ struct GardenCollectionView: View {
                         .frame(maxHeight: .infinity)
                 }
             case .loaded:
-                chips
                 ScrollView {
                     LazyVGrid(columns: Self.columns, spacing: 10) {
-                        ForEach(model.shown) { entry in
+                        ForEach(model.entries) { entry in
                             card(entry)
                         }
                     }
@@ -85,38 +84,6 @@ struct GardenCollectionView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 12)
-    }
-
-    // MARK: - 지역 칩
-
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                chip("전체", selected: model.filter == nil) { model.filter = nil }
-                ForEach(model.regions) { region in
-                    chip(RegionCatalog.shortName(region.name), selected: model.filter == region.code) {
-                        model.filter = model.filter == region.code ? nil : region.code
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 2)
-        }
-        .padding(.bottom, 12)
-    }
-
-    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.egBody(13, .bold))
-                .foregroundStyle(selected ? Color.EG.textTitle : Color.EG.textBody)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .background(Capsule().fill(Color(hex: selected ? "#8CC47E" : "#FFFAF2")))
-                .overlay(Capsule().strokeBorder(selected ? Color.EG.outline : Color(hex: "#DCCBB8"), lineWidth: selected ? 2 : 1.5))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     // MARK: - 카드
